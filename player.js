@@ -108,9 +108,21 @@ function seek(t,show=true){
   catch{hint('此线路暂时无法拖动')}
   reveal();
 }
+function bufferedEnd(t){
+  const ranges=video.buffered;
+  for(let i=0;i<ranges.length;i++){
+    if(ranges.start(i)<=t&&t<ranges.end(i))return ranges.end(i);
+  }
+  return 0;
+}
+function updateBuffer(){
+  const total=duration(),end=total?bufferedEnd(video.currentTime):0;
+  range.style.setProperty('--buf',end?Math.min(100,100*end/total)+'%':'0%');
+}
 function preview(t){
   const delta=Math.round(t-video.currentTime);
-  hint((delta>=0?'快进 ':'后退 ')+Math.abs(delta)+' 秒\n'+clock(t)+' / '+clock(duration()),0);reflect(t);
+  const cached=bufferedEnd(t)?' · 已缓冲':'';
+  hint((delta>=0?'快进 ':'后退 ')+Math.abs(delta)+' 秒'+cached+'\n'+clock(t)+' / '+clock(duration()),0);reflect(t);
 }
 function sound(){
   const m=video.muted||!video.volume;icon('mute',m?'muted':'volume');
@@ -406,11 +418,7 @@ video.addEventListener('pause',ready);video.addEventListener('error',ready);
 video.addEventListener('volumechange',sound);
 video.addEventListener('timeupdate',()=>{if(!sliding&&gesture?.axis!=='x')reflect();if(deadline)tick();endCredits()});
 video.addEventListener('durationchange',()=>reflect());
-video.addEventListener('progress',()=>{
-  let end=0;
-  for(let i=0;i<video.buffered.length;i++)if(video.buffered.start(i)<=video.currentTime+.5)end=video.buffered.end(i);
-  range.style.setProperty('--buf',duration()?Math.min(100,end*100/duration())+'%':'0%');
-});
+for(const ev of ['progress','seeked','timeupdate','emptied'])video.addEventListener(ev,updateBuffer);
 video.addEventListener('loadedmetadata',()=>{applyRate();reflect()});
 for(const ev of ['pause','play','ended','emptied'])video.addEventListener(ev,()=>{refreshPlay();reveal()});
 video.addEventListener('playing',()=>{tick();if(sleeping)video.pause()});

@@ -535,6 +535,36 @@ function keepRoutes(item){
   }
   hit.routes=item.routes.filter(l=>!l.unavailable);
 }
+// Use the active HLS loader's rolling window. No parallel downloads or disk cache.
+function rollingBuffer(engine,network){
+  let bytesPerSecond=0,ceiling=engine.config.maxMaxBufferLength,applied=ceiling;
+  function tune(){
+    const cfg=engine.config;
+    const save=network?.saveData||/2g/.test(network?.effectiveType);
+    const mobile=network?.type==='cellular'||network?.effectiveType==='3g';
+    const budget=(save?12:mobile?24:48)*1024*1024;
+    const active=tracking&&!video.paused&&!video.ended;
+    // Preserve a lower limit imposed by hls.js after a buffer quota error.
+    if(cfg.maxMaxBufferLength<applied)ceiling=cfg.maxMaxBufferLength;
+    const target=active?(save?24:mobile?75:120):15;
+    const seconds=bytesPerSecond?Math.floor(budget/bytesPerSecond):target;
+    applied=Math.min(ceiling,target,Math.max(12,seconds));
+    cfg.maxMaxBufferLength=applied;
+    cfg.maxBufferLength=applied;
+    cfg.maxBufferSize=budget;
+    cfg.backBufferLength=save||mobile?15:30;
+  }
+  engine.on(Hls.Events.FRAG_BUFFERED,(_, {frag})=>{
+    if(frag.type!=='main'||!Number.isFinite(frag.sn)||!frag.stats.total||!frag.duration)return;
+    const rate=frag.stats.total/frag.duration;
+    bytesPerSecond=bytesPerSecond ? .75*bytesPerSecond+.25*rate : rate;
+    tune();
+  });
+  network?.addEventListener?.('change',tune);
+  engine.on(Hls.Events.DESTROYING,()=>network?.removeEventListener?.('change',tune));
+  tune();
+  return tune;
+}
 async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   stop();const seq=playID;
   window.playerUI?.resetMedia();
@@ -543,7 +573,7 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   const ep=selected.routes[route].eps[episode];
   const id=selected.routes[route].index;
   const network=navigator.connection,slow=/2g|3g/.test(network?.effectiveType);
-  const limited=slow||network?.saveData||network?.type==='cellular';
+  let tuneBuffer;
   tried.add(selected.routes[route].index);
   drawLines();drawEpisodes();screenBox.scrollTop=0;
   $('status').textContent=(tried.size>1?'自动换线 · ':'正在加载 · ')+feeds[selected.routes[route].index][0]+' '+ep.name+'…';
@@ -647,6 +677,7 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   };
   video.onplaying=()=>{
     failed=false;clearTimeout(failureTimer);clearWait();$('status').textContent='';tracking=true;started=Date.now();track();
+    tuneBuffer?.();
     if(!video.requestVideoFrameCallback)shownFrame()
   };
   if(video.requestVideoFrameCallback)frameId=video.requestVideoFrameCallback(shownFrame);
@@ -655,6 +686,7 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   video.onseeked=watchBuffer;
   video.onpause=()=>{
     if(!video.error){pausedByUser=true;clearWait();clearTimeout(failureTimer)}
+    tuneBuffer?.();
     track();
   };
   video.onplay=()=>{
@@ -670,12 +702,15 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     if(window.playerUI?.hold()){clearTimeout(failureTimer);$('status').textContent='定时已结束，点播放继续。';return}
     video.play().catch(e=>{if(e.name==='NotAllowedError'&&seq===playID){pausedByUser=true;clearTimeout(failureTimer);$('status').textContent='轻点视频中的播放键开始观看。'}})
   }
+  function nativePlay(){
+    beginRequest();video.preload='auto';video.src=ep.url;start();
+  }
   if(!/\.m3u8([?#]|$)/i.test(ep.url)||preferNative){
-    beginRequest();video.src=ep.url;start();
+    nativePlay();
   }else try{
     await loadHls();if(seq!==playID)return;
     if(!window.Hls?.isSupported()){
-      if(video.canPlayType('application/vnd.apple.mpegurl')){beginRequest();video.src=ep.url;start();return}
+      if(video.canPlayType('application/vnd.apple.mpegurl'))return nativePlay();
       return fail();
     }
     const resume=recent.find(x=>same(x,selected)&&x.num===episode);
@@ -683,8 +718,7 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     const policy=Hls.DefaultConfig.fragLoadPolicy.default;
     hls=new Hls({
       startPosition,enableWorker:true,startFragPrefetch:true,
-      maxBufferLength:limited?15:30,maxMaxBufferLength:limited?24:50,
-      maxBufferSize:(limited?12:32)*1024*1024,backBufferLength:limited?15:30,
+      maxBufferLength:15,maxMaxBufferLength:120,backBufferLength:30,
       fragLoadPolicy:{default:{...policy,
         errorRetry:{...policy.errorRetry,retryDelayMs:250,maxRetryDelayMs:4000}
       }},
@@ -695,6 +729,7 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
         },{once:true});
       }
     });
+    tuneBuffer=rollingBuffer(hls,network);
     hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal||(!shown&&[403,404,410].includes(d.response?.code)))fail()});
     hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(seq===playID)start()});
     beginRequest();hls.loadSource(ep.url);hls.attachMedia(video);

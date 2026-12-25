@@ -1,6 +1,6 @@
 // Cache only public, same-origin application files. No searches, images from providers or streams.
-const version='lintv-shell-v2';
-const paths=['./','index.html','style.css','site.js','feed.js','app.webmanifest','icons/180.png','icons/192.png','icons/512.png','icons/scene0.webp','icons/scene1.webp','icons/scene2.webp','vendor/hls.light.min.js'];
+const version='lintv-shell-v3';
+const paths=['./','index.html','style.css','player.css','site.js','player.js','feed.js','app.webmanifest','icons/180.png','icons/192.png','icons/512.png','icons/scene0.webp','icons/scene1.webp','icons/scene2.webp','vendor/hls.light.min.js'];
 const allowed=new Set(paths.map(p=>new URL(p,self.registration.scope).href));
 // GitHub Pages serves atomic releases. Bump version when changing any shell file.
 self.addEventListener('install',e=>e.waitUntil((async()=>{

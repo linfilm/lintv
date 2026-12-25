@@ -255,6 +255,7 @@ function drawLines(){
   $('lines').replaceChildren(...selected.routes.map((l,i)=>btn(feeds[l.index][0],()=>{
     if(i!==route)play(i,episode,video.currentTime||0);
   },'chip'+(i===route?' active':''))));
+  window.playerUI?.update();
 }
 function drawEpisodes(){
   const eps=selected.routes[route].eps;
@@ -262,6 +263,7 @@ function drawEpisodes(){
   $('eps').querySelector('.active')?.scrollIntoView({block:'nearest'});
   $('epName').textContent='选集 · '+eps.length;
   $('nextEp').disabled=episode>=eps.length-1;
+  window.playerUI?.update();
 }
 function loadHls(){
   if(window.Hls)return Promise.resolve();
@@ -271,6 +273,7 @@ function loadHls(){
 }
 async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   stop();const seq=playID;
+  window.playerUI?.resetMedia();
   startingAt=begin;
   route=line;episode=Math.min(n,selected.routes[route].eps.length-1);
   const ep=selected.routes[route].eps[episode];
@@ -315,7 +318,8 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   video.onloadedmetadata=()=>{
     if(seq!==playID)return;
     failed=false;
-    if(seek>0&&video.duration>seek+5)video.currentTime=seek;
+    const position=window.playerUI?.initialTime(seek)??seek;
+    if(position>0&&video.duration>position+5)video.currentTime=position;
     $('status').textContent=video.paused?'轻点视频中的播放键开始观看。':'';
   };
   video.onplaying=()=>{
@@ -325,8 +329,11 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   if(video.requestVideoFrameCallback)frameId=video.requestVideoFrameCallback(shownFrame);
   video.onpause=track;
   video.ontimeupdate=()=>{if(Date.now()-started>5000){track();started=Date.now()}};
-  video.onended=()=>{track();if($('auto').checked&&!$('nextEp').disabled)play(route,episode+1)};
-  function start(){video.play().catch(e=>{if(e.name==='NotAllowedError'&&seq===playID){clearTimeout(failureTimer);$('status').textContent='轻点视频中的播放键开始观看。'}})}
+  video.onended=()=>{track();if(window.playerUI?.end())return;if($('auto').checked&&!$('nextEp').disabled)play(route,episode+1)};
+  function start(){
+    if(window.playerUI?.hold()){clearTimeout(failureTimer);$('status').textContent='定时已结束，点播放继续。';return}
+    video.play().catch(e=>{if(e.name==='NotAllowedError'&&seq===playID){clearTimeout(failureTimer);$('status').textContent='轻点视频中的播放键开始观看。'}})
+  }
   if(!/\.m3u8([?#]|$)/i.test(ep.url)||preferNative){
     video.src=ep.url;start();
   }else try{
@@ -350,6 +357,7 @@ function openFilm(item){
   $('status').textContent='正在查找可播放线路…';$('meta').textContent=[item.year,item.type].filter(Boolean).join(' · ');
   $('nextEp').disabled=true;$('download').hidden=true;$('epName').textContent='选集';
   screenBox.showModal();screenBox.scrollTop=0;
+  window.playerUI?.open();
   const last=recent.find(x=>same(x,item));
   const startPlayback=()=>{
     const best=[...selected.routes].sort((a,b)=>routeScore(a)-routeScore(b)||Number(b.index===last?.src)-Number(a.index===last?.src))[0];
@@ -382,7 +390,7 @@ $('download').onclick=()=>{
 };
 $('star').onclick=()=>toggleFav(selected);
 window.addEventListener('pagehide',track);
-screenBox.onclose=()=>{filmRequest?.abort();stop();selected=null;renderRecent();if(tab==='saved'||tab==='history')renderLocal()};
+screenBox.onclose=()=>{window.playerUI?.close();filmRequest?.abort();stop();selected=null;renderRecent();if(tab==='saved'||tab==='history')renderLocal()};
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
 async function share(title){
   const url=new URL('./',location.href);if(title)url.searchParams.set('title',title);

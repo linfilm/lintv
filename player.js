@@ -204,6 +204,8 @@ function renderPanel(){
     items.append(choice(autoNext?'连播已开':'连播已关',()=>{autoNext=!autoNext;save('auto',autoNext);renderPanel()},autoNext));
     items.append(btn('片头片尾',()=>openPanel('skip')));
     items.append(btn('还原亮度',()=>{dim(1);closePanel()}));
+      if(pipAvailable())items.append(btn(pipActive()?'退出画中画':'画中画',togglePip,'span'));
+      else items.append(el('p','span','此浏览器未开放画中画，可试试系统全屏里的小窗按钮。'));
       const id=selected?.routes[route]?.index;
       if(id!==undefined){
         const flagged=quality[feeds[id][1]]?.flaggedAt>Date.now()-7*day;
@@ -351,14 +353,49 @@ range.onblur=()=>{if(sliding){sliding=false;seek(+range.value)}};
 view.addEventListener('click',e=>{if(!surface.contains(e.target)&&!locked)reveal()});
 view.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&!gesture&&!locked)reveal()});
 view.addEventListener('focusin',()=>{if(!locked)reveal()});
-$('pipMode').hidden=!(document.pictureInPictureEnabled&&video.requestPictureInPicture||video.webkitSetPresentationMode);
-$('pipMode').onclick=async()=>{
+const pip=$('pipMode');
+const pipActive=()=>document.pictureInPictureElement===video||video.webkitPresentationMode==='picture-in-picture';
+const standardPip=()=>document.pictureInPictureEnabled&&typeof video.requestPictureInPicture==='function'&&!video.disablePictureInPicture;
+function safariPip(){
+  if(typeof video.webkitSetPresentationMode!=='function')return false;
+  try{return !video.webkitSupportsPresentationMode||video.webkitSupportsPresentationMode('picture-in-picture')}
+  catch{return false}
+}
+function pipAvailable(){return pipActive()||standardPip()||safariPip()}
+function syncPip(){
+  const active=pipActive();
+  pip.hidden=!pipAvailable();
+  pip.title=active?'退出画中画':'画中画';
+  pip.setAttribute('aria-label',pip.title);
+  pip.setAttribute('aria-pressed',String(active));
+  pip.classList.toggle('active',active);
+  if(menu==='more')renderPanel();
+}
+async function leavePip(){
+  if(document.pictureInPictureElement===video)await document.exitPictureInPicture();
+  else if(video.webkitPresentationMode==='picture-in-picture')video.webkitSetPresentationMode('inline');
+}
+async function togglePip(){
+  closePanel();
+  if(!pipActive()&&(!video.readyState||!video.videoWidth))return hint('请在画面出现后开启画中画');
   try{
-    if(document.pictureInPictureElement)await document.exitPictureInPicture();
-    else if(document.pictureInPictureEnabled&&video.requestPictureInPicture)await video.requestPictureInPicture();
-    else video.webkitSetPresentationMode(video.webkitPresentationMode==='picture-in-picture'?'inline':'picture-in-picture');
-  }catch{hint('当前设备或视频暂时无法打开画中画')}
-};
+    if(pipActive())await leavePip();
+    else if(standardPip()){
+      try{await video.requestPictureInPicture()}
+      catch(e){
+        if(e.name!=='NotSupportedError'||!safariPip())throw e;
+        video.webkitSetPresentationMode('picture-in-picture');
+      }
+    }else if(safariPip())video.webkitSetPresentationMode('picture-in-picture');
+    else hint('当前浏览器未开放画中画');
+  }catch{hint('无法切换画中画，请检查浏览器权限或使用系统全屏',2500)}
+  syncPip();reveal();
+}
+pip.onclick=togglePip;
+for(const event of ['loadedmetadata','playing','enterpictureinpicture','leavepictureinpicture','webkitpresentationmodechanged','emptied']){
+  video.addEventListener(event,syncPip);
+}
+syncPip();
 function waiting(){
   clearTimeout(bufferTimer);
   bufferTimer=setTimeout(()=>{if(!video.paused&&screenBox.open&&!video.ended)$('buffering').hidden=false},500)
@@ -417,7 +454,7 @@ window.playerUI={
     if(wide())full();
     closePanel();cancelTimer();sleeping=false;restore();clearTimeout(tapTimer);lastTap=null;
     ready();$('feedback').hidden=true;clearTimeout(hideTimer);
-    if(document.pictureInPictureElement===video)document.exitPictureInPicture().catch(()=>{});
+    if(pipActive())leavePip().catch(()=>{});
   }
 };
 video.controls=false;view.classList.add('enhanced');

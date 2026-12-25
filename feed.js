@@ -4,6 +4,8 @@
  * and parseEpBlock from index.html at adba21efd6ebc821a0d0d9816de1b7b6b79173bf.
  * LinTV uses a fixed HTTPS allowlist, JSON only and no external executable scripts. */
 'use strict';
+// The initial layout is embedded in index.html. Load secondary views without blocking first paint.
+if(typeof document!=='undefined')document.querySelectorAll('link[data-screen]').forEach(link=>link.media='all');
 const feeds=[
   ['非凡','api.ffzyapi.com',13,11,25,29,6,7,8,9],
   ['红牛','www.hongniuzy2.com',12,10,39,36,5,6,7,8],

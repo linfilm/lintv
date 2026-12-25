@@ -33,7 +33,7 @@ const slides=[
  ['繁花','都市','九十年代的上海，黄河路上灯火正盛。','2023']
 ];
 let slide=0, timer;
-const categories=['首页','电视剧','电影','综艺','动漫','短剧'];
+const categories=Array.from($('topics').children,b=>b.textContent);
 let tab='首页',kind=0,query='',pg=1,cards=[],pending,filmRequest,selected=null,route=0,episode=0,hls=null;
 let favorites=read('favorites',[]),recent=read('history',[]);
 const oldSwitches=read('feeds',[]);
@@ -187,7 +187,14 @@ function readList(key,home){
       item&&typeof item.title==='string'&&Array.isArray(item.routes)&&item.routes.length&&
       item.routes.every(l=>enabled[l.index]&&Array.isArray(l.eps)&&l.eps.length&&l.eps.every(ep=>httpsURL(ep.url)))))entry=stored;
   }catch{}
-  return entry&&Date.now()-entry.stamp<entry.ttl&&Array.isArray(entry.next)?entry:null;
+  if(!entry||!Array.isArray(entry.next))return null;
+  const age=Date.now()-entry.stamp;
+  if(age>=0&&age<entry.ttl)return entry;
+  // Keep showing recent titles during a refresh, but never start playback with expired URLs.
+  if(home&&pg===1&&age>=0&&age<6*3600000){
+    return {...entry,stale:true,items:entry.items.map(summary)};
+  }
+  return null;
 }
 function paintGrid(start=0){
   const grid=$('grid');
@@ -211,6 +218,7 @@ async function browse(append=false,force=false,quiet=false){
       cards=prev.items.slice();cursors=prev.next.slice();homePreferred=prev.preferred;
       if(home)homeStamp=prev.stamp;
       paintGrid();$('message').textContent='';loadButton();
+      if(prev.stale)return browse(false,true,true);
       if(!prev.partial)return;
       resume=true;
     }
@@ -333,7 +341,7 @@ function navigate(where,text=''){
   else if(where==='search'&&!text){$('grid').replaceChildren();$('message').textContent='在上方输入片名，搜索多个来源。';$('change').hidden=true;$('query').focus()}
   else browse();
 }
-for(const t of categories)$('topics').append(btn(t,()=>navigate(t)));
+for(const b of $('topics').children)b.onclick=()=>navigate(b.textContent);
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>navigate(b.dataset.go));
 $('load').onclick=()=>{if(catalog.active)return catalog.more();if(!cards.length)return browse(false,true);pg++;browse(true)};
 $('change').onclick=()=>{
@@ -441,11 +449,44 @@ function drawEpisodes(){
   $('nextEp').disabled=episode>=eps.length-1;
   window.playerUI?.update();
 }
-function loadHls(){
+function loadHls(priority='auto'){
   if(window.Hls)return Promise.resolve();
   if(!loadLib)loadLib=new Promise((ok,fail)=>{
-    const s=el('script');s.src='./vendor/hls.light.min.js';s.onload=ok;s.onerror=()=>{loadLib=null;fail()};document.head.append(s);
+    const s=el('script');s.fetchPriority=priority;s.src='./vendor/hls.light.min.js';s.onload=ok;s.onerror=()=>{loadLib=null;fail()};document.head.append(s);
   });return loadLib
+}
+// Prepare only the local decoder, never prefetch third-party playlists or video.
+if(!preferNative&&window.MediaSource){
+  const warm=()=>{
+    if(!document.hidden&&!loadLib&&!window.Hls)loadHls('low').catch(()=>{});
+  };
+  document.addEventListener('pointerdown',e=>{
+    if(e.target.closest('#playHero,.card,#resumeLast,#watched button'))warm();
+  },{passive:true});
+  window.addEventListener('load',()=>{
+    const c=navigator.connection;
+    if(c?.saveData||c?.type==='cellular'||/2g|3g/.test(c?.effectiveType))return;
+    setTimeout(()=>window.requestIdleCallback?requestIdleCallback(warm,{timeout:3000}):warm(),1300);
+  },{once:true});
+}
+// Keep routes in this tab only. Expired or disabled routes never seed a new player.
+const recentRoutes=[];
+function seedRoutes(item){
+  for(let i=recentRoutes.length-1;i>=0;i--)if(recentRoutes[i].expires<=Date.now())recentRoutes.splice(i,1);
+  const lines=(item.routes||[]).filter(l=>enabled[l.index]&&!l.unavailable);
+  const hit=recentRoutes.find(r=>r.expires>Date.now()&&same(r,item));
+  for(const l of hit?.routes||[])if(enabled[l.index]&&!lines.some(x=>x.index===l.index))lines.push(l);
+  return lines;
+}
+function keepRoutes(item){
+  if(!item?.routes.length)return;
+  let hit=recentRoutes.find(r=>same(r,item));
+  if(!hit){
+    hit={...summary(item),expires:Date.now()+REFRESH_MS,routes:[]};
+    recentRoutes.unshift(hit);
+    recentRoutes.length=Math.min(recentRoutes.length,8);
+  }
+  hit.routes=item.routes.filter(l=>!l.unavailable);
 }
 async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   stop();const seq=playID;
@@ -463,6 +504,10 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   function shownFrame(){
     if(seq!==playID||shown)return;
     shown=true;tryNext=null;clearTimeout(failureTimer);
+    if(selected.routes[route].unavailable){
+      delete selected.routes[route].unavailable;
+      keepRoutes(selected);
+    }
     if(performance.now()-requested<15000)recordLine(id,'frame',performance.now()-requested);
     $('status').textContent='';
     const elapsed=((performance.now()-startingAt)/1000).toFixed(2);
@@ -479,6 +524,9 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   function fail(){
     if(seq!==playID||failed)return;
     failed=true;clearTimeout(failureTimer);
+    selected.routes[route].unavailable=true;
+    const cached=recentRoutes.find(r=>same(r,selected));
+    if(cached)cached.routes=cached.routes.filter(l=>l.index!==id);
     recordLine(id,'fail');
     if(!shown){
       if(retry())return;
@@ -519,7 +567,9 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
       if(video.canPlayType('application/vnd.apple.mpegurl')){video.src=ep.url;start();return}
       return fail();
     }
-    hls=new Hls({maxBufferLength:24,maxMaxBufferLength:60,enableWorker:true,xhrSetup(xhr,url){
+    const resume=recent.find(x=>same(x,selected)&&x.num===episode);
+    const startPosition=seek>0&&seek+5<resume?.duration?seek:-1;
+    hls=new Hls({startPosition,maxBufferLength:24,maxMaxBufferLength:60,enableWorker:true,xhrSetup(xhr,url){
       if(/\.m3u8(?:[?#]|$)/i.test(url))xhr.addEventListener('load',()=>{
         if(seq===playID&&(!xhr.responseType||xhr.responseType==='text'))inspectPlaylist(id,xhr.responseText);
       },{once:true});
@@ -535,7 +585,7 @@ function openFilm(item){
   if(item.newEpisode){delete item.newEpisode;save('favorites',favorites)}
   if(!preferNative&&!window.Hls)loadHls().catch(()=>{});
   filmRequest?.abort();filmRequest=new AbortController();const signal=filmRequest.signal;
-  selected={...summary(item),routes:[...(item.routes||[])].filter(l=>enabled[l.index])};
+  selected={...summary(item),routes:seedRoutes(item)};
   route=episode=0;updateFav();$('now').textContent=item.title;$('eps').replaceChildren();$('lines').replaceChildren();
   $('status').textContent='正在查找可播放线路…';$('meta').textContent=[item.year,item.type].filter(Boolean).join(' · ');
   $('nextEp').disabled=true;$('download').hidden=true;$('epName').textContent='选集';
@@ -554,6 +604,7 @@ function openFilm(item){
     if(launched||signal.aborted||!selected.routes.length)return;
     launched=true;clearTimeout(startTimer);
     selected.routes.sort((a,b)=>routeScore(a)-routeScore(b));
+    keepRoutes(selected);
     startPlayback();
   };
   const consider=()=>{
@@ -574,6 +625,7 @@ function openFilm(item){
     const evidence=items.find(x=>same(x,item)&&!x.type.includes('解说'));
     if(!evidence)return;
     selected.routes.push(evidence.routes[0]);
+    keepRoutes(selected);
     if(!selected.pic)selected.pic=evidence.pic;
     if(!launched)consider();else if(!tryNext?.())drawLines();
   }).then(()=>{

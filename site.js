@@ -407,7 +407,7 @@ feeds.forEach(([name],i)=>{
   box.onchange=()=>{pending?.abort();enabled[i]=box.checked;save('feeds',enabled);dirty=true};
   label.append(box,document.createTextNode(' '+name));$('providers').append(label);
 });
-$('about').onclick=$('more').onclick=()=>$('preferences').showModal();
+$('more').onclick=()=>$('preferences').showModal();
 $('preferences').onclose=()=>{if(dirty){dirty=false;resultsCache.clear();try{sessionStorage.removeItem(firstPageKey)}catch{}navigate(tab,query)}};
 const shared=new URLSearchParams(location.search).get('title')?.slice(0,60);
 if(shared)navigate('search',shared);else navigate('首页');

@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const icons={
+ trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
  play:'M6 4L20 12 6 20Z',plus:'M5 12H19M12 5V19',check:'M4 12l5 5L20 6',prev:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6',back:'M20 12H4m7-7-7 7 7 7',
  heart:'M12 21 4 13C-3 5 7 0 12 7 17 0 27 5 20 13Z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M16 16l6 6',
  history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2',menu:'M3 6h18M3 12h18M3 18h18',close:'M5 5l14 14M19 5L5 19',home:'M3 21V10L12 3l9 7v11h-6v-7H9v7Z',
@@ -80,7 +81,11 @@ function poster(item,i){
   let art=slides.findIndex(s=>norm(s[0])===norm(item.title));
   const color=['#634d47','#313c5e','#465944','#734142','#514767','#415967'][i%6];
   cover.style.background='linear-gradient(175deg,'+color+'55,'+color+'),url(./icons/scene'+(art<0?i%3:art)+'.webp) 77% center / cover';
-  cover.append(el('strong','',item.title));
+  const fallback=el('strong');
+  fallback.setAttribute('aria-hidden','true');
+  if(item.title.length>12)setIcon(fallback,'play');
+  else fallback.textContent=item.title;
+  cover.append(fallback);
   if(httpsURL(item.pic)){
     const img=el('img');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();
     const eager=i<(innerWidth<=630?3:6);
@@ -91,13 +96,36 @@ function poster(item,i){
   if(item.ep||item.badge)cover.append(el('b','',item.ep||item.badge));
   card.append(cover,el('span','',item.title),el('small','',[item.year,item.type].filter(Boolean).join(' · ')));card.title=item.title;return card;
 }
+function historyCard(item,i){
+  const row=el('div','history-entry');
+  const remove=btn('',()=>{
+    $('question').textContent='删除《'+item.title+'》的观看记录和进度？';
+    $('yes').textContent='删除';
+    $('yes').onclick=()=>{
+      const index=recent.indexOf(item);
+      $('confirm').close();
+      if(index<0)return;
+      recent.splice(index,1);
+      save('history',recent);
+      renderRecent();
+      if(tab==='history')renderLocal();
+      notice('已删除这条观看记录');
+    };
+    $('confirm').showModal();
+  },'remove-history');
+  remove.setAttribute('aria-label','删除《'+item.title+'》的观看记录');
+  remove.title='删除这条记录';
+  setIcon(remove,'trash');
+  row.append(poster(item,i),remove);
+  return row;
+}
 function renderRecent(){
   $('resume').hidden=tab!=='首页'||!recent.length;
-  $('last').replaceChildren(...recent.slice(0,8).map(poster));
+  $('last').replaceChildren(...recent.slice(0,8).map(historyCard));
 }
 function renderLocal(){
   const items=tab==='saved'?favorites:recent;
-  $('grid').replaceChildren(...items.map(poster));$('message').textContent=items.length?'':tab==='saved'?'还没有收藏，点播放页的爱心即可加入。':'还没有观看记录。';
+  $('grid').replaceChildren(...items.map(tab==='saved'?poster:historyCard));$('message').textContent=items.length?'':tab==='saved'?'还没有收藏，点播放页的爱心即可加入。':'还没有观看记录。';
   $('change').hidden=!items.length;
 }
 const available=()=>feeds.map((_,i)=>i).filter(i=>enabled[i]);
@@ -216,6 +244,7 @@ $('load').onclick=()=>{const next=$('load').textContent!=='重试';if(next)pg++;
 $('change').onclick=()=>{
   if(['saved','history'].includes(tab)){
     $('question').textContent='确定清空'+$('heading').textContent+'？';
+    $('yes').textContent='清空';
     $('yes').onclick=()=>{if(tab==='saved'){favorites=[];save('favorites',[])}else{recent=[];save('history',[])}$('confirm').close();renderLocal();renderRecent();updateFav()};
     $('confirm').showModal();
   }else{pg=query?1:pg%8+1;browse(false,true)}
@@ -409,7 +438,7 @@ feeds.forEach(([name],i)=>{
 });
 $('more').onclick=()=>$('preferences').showModal();
 $('preferences').onclose=()=>{if(dirty){dirty=false;resultsCache.clear();try{sessionStorage.removeItem(firstPageKey)}catch{}navigate(tab,query)}};
-const shared=new URLSearchParams(location.search).get('title')?.slice(0,60);
+const shared=new URLSearchParams(location.search).get('title')?.slice(0,256);
 if(shared)navigate('search',shared);else navigate('首页');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('离线界面暂时不可用，仍可在线观看'));
 

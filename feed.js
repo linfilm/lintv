@@ -48,7 +48,7 @@ async function apiList(index,query,kind,page,outer){
     if(!Array.isArray(data.list))throw Error('格式异常');
     const list=[];
     for(const it of data.list.slice(0,80)){
-      const title=String(it?.vod_name||'').trim().slice(0,90);
+      const title=String(it?.vod_name||'').trim();
       const type=String(it?.type_name||'').slice(0,20);
       if(!title||/伦理|情色|成人|写真|福利|解说|预告|短剧|三级/.test(type))continue;
       if(query&&!norm(title).includes(norm(query)))continue;

@@ -423,7 +423,7 @@ screenBox.onclose=()=>{window.playerUI?.close();filmRequest?.abort();stop();sele
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
 async function share(title){
   const url=new URL('./',location.href);if(title)url.searchParams.set('title',title);
-  try{if(navigator.share)await navigator.share({title:title||'LinTV',url:url.href});
+  try{if(navigator.share)await navigator.share({title:title||'Linema',url:url.href});
     else{await navigator.clipboard.writeText(url.href);if(screenBox.open)$('status').textContent='已复制分享链接';else window.alert('已复制网址')}
   }catch(e){if(e.name!=='AbortError')window.prompt('复制网址',url.href)}
 }

@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "LinTV · 私人放映厅",
-  "short_name": "LinTV",
+  "name": "Linema · 私人放映厅",
+  "short_name": "Linema",
   "description": "搜索、选集与继续观看",
   "lang": "zh-CN",
   "start_url": "./",
@@ -11,13 +11,13 @@
   "theme_color": "#0d0f13",
   "icons": [
     {
-      "src": "./icons/192.png",
+      "src": "./icons/192.png?linema",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./icons/512.png",
+      "src": "./icons/512.png?linema",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

@@ -1,5 +1,5 @@
 // Cache only public, same-origin application files. No searches, images from providers or streams.
-const version='lintv-shell-v20';
+const version='lintv-shell-v21';
 const decoder=new URL('vendor/hls.light.min.js',self.registration.scope).href;
 // Carry only an identical decoder across shell updates. A miss loads normally on demand.
 async function keepDecoder(cache){
@@ -33,6 +33,24 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
   for(const k of await caches.keys())if(k.startsWith('lintv-shell-')&&k!==version)await caches.delete(k);
   await self.clients.claim();
 })()));
+// Recover the first uncontrolled load from the browser's HTTP cache. Share any
+// in-flight request with a reload, even if the browser has disabled HTTP caching.
+let filling;
+async function playerResponse(cache){
+  const hit=await cache.match(decoder);
+  if(hit)return hit;
+  if(!filling){
+    filling=(async()=>{
+      const response=await fetch(decoder,{cache:'force-cache'});
+      if(response.ok)await cache.put(decoder,response.clone()).catch(()=>{});
+      return response;
+    })().finally(()=>{filling=null});
+  }
+  return (await filling).clone();
+}
+self.addEventListener('message',e=>{
+  if(e.data==='keep-player')e.waitUntil(caches.open(version).then(playerResponse).catch(()=>{}));
+});
 self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET')return;
   const url=new URL(e.request.url);
@@ -42,6 +60,10 @@ self.addEventListener('fetch',e=>{
     if(url.href===new URL('index.html',self.registration.scope).href)url.href=self.registration.scope;
   }
   if(!allowed.has(url.href))return;
+  if(url.href===decoder){
+    e.respondWith(caches.open(version).then(playerResponse));
+    return;
+  }
   const result=(async()=>{
     const c=await caches.open(version);
     const local=await c.match(url.href);

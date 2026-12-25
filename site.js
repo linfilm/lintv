@@ -491,7 +491,16 @@ function drawEpisodes(){
 function loadHls(priority='auto'){
   if(window.Hls)return Promise.resolve();
   if(!loadLib)loadLib=new Promise((ok,fail)=>{
-    const s=el('script');s.fetchPriority=priority;s.src='./vendor/hls.light.min.js';s.onload=ok;s.onerror=()=>{loadLib=null;fail()};document.head.append(s);
+    const s=el('script'),sw=navigator.serviceWorker;
+    const firstVisit=sw&&!sw.controller;
+    s.fetchPriority=priority;s.src='./vendor/hls.light.min.js';
+    s.onload=()=>{
+      ok();
+      // The first script request can precede the worker's control of this page.
+      if(firstVisit)sw.ready.then(reg=>reg.active?.postMessage('keep-player')).catch(()=>{});
+    };
+    s.onerror=()=>{loadLib=null;fail()};
+    document.head.append(s);
   });return loadLib
 }
 function warmResumePlayer(){

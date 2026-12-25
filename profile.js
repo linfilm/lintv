@@ -96,12 +96,22 @@ $('keepTerms').onchange=e=>{rememberTerms=e.target.checked;save('rememberTerms',
 for(const n of playbackSpeeds)$('defaultSpeed').add(new Option(n+'×',String(n)));
 $('defaultSpeed').onchange=e=>{window.playerUI.rate=Number(e.target.value)};
 $('chooseFeeds').onclick=()=>{
-  $('feedList').replaceChildren(...feeds.map(([name],i)=>{
+  const order=preferredLines(feeds.map((_,i)=>i));
+  const recommended=order.find(i=>enabled[i]);
+  $('feedList').replaceChildren(...order.map(i=>{
+    const name=feeds[i][0];
     const line=el('label','',name),box=el('input');
+    if(i===recommended)line.append(el('small','recommended','推荐'));
     box.type='checkbox';box.setAttribute('role','switch');box.checked=!!enabled[i];
     box.onchange=()=>{
       enabled[i]=box.checked;save('feeds',enabled);
       resultsCache.clear();try{sessionStorage.removeItem(firstPageKey)}catch{}
+      const best=order.find(id=>enabled[id]);
+      $('feedList').querySelector('.recommended')?.remove();
+      if(best!==undefined){
+        const target=$('feedList').children[order.indexOf(best)];
+        target.insertBefore(el('small','recommended','推荐'),target.lastChild);
+      }
       renderProfile();
     };
     line.append(box);return line;

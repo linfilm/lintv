@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="1.5.0">
+<meta name="version" content="1.6.0">
 <link rel="preload" href="./icons/scene0.webp" as="image" fetchpriority="high">
 <link rel="preconnect" href="https://4ketf1jgc1nbd.doubaoapps.com" crossorigin>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -57,7 +57,7 @@
 <div class="pager"><button data-icon="prev" aria-label="上一张" id="prev"></button><div id="dots"></div><button data-icon="next" aria-label="下一张" id="next"></button></div>
 </section>
 <section id="resume" hidden><div class="bar"><h2>继续观看</h2><button class="link" data-go="history">查看全部</button></div><div class="rail" id="last"></div></section>
-<section id="library"><div class="bar"><h2 id="heading">国产热播</h2><button class="link" id="change" data-icon="refresh">换一批</button></div>
+<section id="library"><div class="bar"><h2 id="heading">国产热播</h2><button class="link" id="moreFilters" aria-controls="filters" aria-expanded="false">更多筛选</button><button class="link" id="change" data-icon="refresh">换一批</button></div>
 <div id="filters" role="group" aria-label="分类筛选"></div><div id="grid" class="grid" aria-busy="true"></div>
 <p id="message" role="status"></p><button class="soft" id="load" hidden>加载更多</button></section>
 <section id="profile" aria-label="我的" hidden>
@@ -102,7 +102,7 @@
 </dialog>
 <dialog id="sourcesDialog" aria-labelledby="sourcesHeading">
   <div class="dialogTitle"><h2 id="sourcesHeading">片源管理</h2><button data-close data-icon="close" aria-label="关闭"></button></div>
-  <div class="pad"><div id="feedList" class="me-list"></div><p>搜索词、片名和分类条件会经第三方转发服务发送给已启用的片源。关闭全部片源后，无法检索或播放。</p></div>
+  <div class="pad"><div id="feedList" class="me-list"></div><p>按起播速度、卡顿、失败和可识别的广告标记推荐线路。画面内广告无法自动识别。</p><p>检索条件会经第三方服务发送给已启用的片源。关闭全部后无法检索或播放。</p></div>
 </dialog>
 <dialog id="accountDialog" aria-labelledby="accountHeading">
   <div class="dialogTitle"><h2 id="accountHeading">账号与备份</h2><button data-close data-icon="close" aria-label="关闭"></button></div>

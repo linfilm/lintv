@@ -36,6 +36,11 @@
 #resumeLast [data-icon]{display:grid;place-items:center;background:#e62d3a;border-radius:50%;width:38px;height:38px;flex:none}
 #resumeLast svg{width:18px;height:18px;margin-left:2px}
 #feedList{padding:0;background:none}
+#feedList .recommended{color:#ff9198;background:#48232b;border-radius:5px;margin-right:auto;font-size:12px;padding:1px 7px}
+#feedList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+#feedList label:nth-child(2){border:none}
+#sourcesDialog{max-height:75dvh}
+@media(max-width:400px){#feedList{column-gap:14px}#feedList label{gap:4px;font-size:14px}#feedList .recommended{padding:1px 4px;font-size:11px}}
 #nameForm,#accountDialog .row{gap:10px}
 #newName{background:#22262e;border:1px solid #454a54;border-radius:10px;min-width:0;flex:1;height:45px;padding:0 12px;font-size:16px}
 #accountDialog h3{font-size:16px}

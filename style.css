@@ -19,6 +19,13 @@ dialog{border:1px solid #fff1;background:#15181e;color:#fff;padding:0;max-width:
 #confirm #question{font-size:19px;line-height:1.55}
 
 /* Discover */
+#moreFilters{display:none}
+#lines{flex-wrap:nowrap;min-width:0;max-width:100%}
+#lines button{flex:none}
+@media(max-width:880px),(max-height:540px){
+  #panelItems .playerOptions.routeStrip{flex-wrap:nowrap;overflow-x:auto;min-width:0;scrollbar-width:none}
+  #panelItems .routeStrip button{flex:none}
+}
 .browsing>.bar{margin:14px 0 10px}
 .total{font-size:13px;color:var(--dim);font-weight:400;margin-left:12px}
 #filters:not(:empty){display:grid;gap:4px;margin-bottom:20px;padding:0 0 16px;border-bottom:1px solid var(--edge)}
@@ -38,6 +45,13 @@ dialog{border:1px solid #fff1;background:#15181e;color:#fff;padding:0;max-width:
 footer a:hover{color:white}
 @media(hover:hover){.facet button:not(.chosen):hover,#searchTerms button:hover{color:white;background:#262a32}.pairs button:hover{color:#ff777e}}
 @media(max-width:880px){
+  .browsing>.bar{gap:10px}
+  .browsing #moreFilters{display:flex;flex-direction:row-reverse;gap:3px;margin-left:auto}
+  #moreFilters svg{transform:rotate(90deg);width:14px}
+  #moreFilters[aria-expanded=true] svg{transform:rotate(-90deg)}
+  #filters:not(.expanded)>.facet:not([data-key=genre],[data-key=area],[data-key=year]){display:none}
+  #filters.expanded{max-height: min(39dvh,315px);overflow-y:auto;overscroll-behavior:contain}
+  #lines button{min-height:36px;padding:0 12px}
   #topics.local-page{display:none}
   .browsing>.bar{margin:3px 0 6px}
   #filters:not(:empty){gap:3px;padding-bottom:12px;margin-bottom:14px}
@@ -47,7 +61,7 @@ footer a:hover{color:white}
   .facet .more-options{width:24px}
   .cover .rating{font-size:11px;top:5px;left:5px}
 }
-@media(max-width:360px){#topics{gap:6px}#topics button{font-size:14px}.facet button{padding:0 9px}}
+@media(max-width:360px){#topics{gap:6px}#topics button{font-size:14px}.facet button{padding:0 9px}.browsing .total{display:none}}
 /* Search uses the same input in both layouts so the keyboard stays open. */
 #findPanel{display:contents}
 #findPanel:not(.expanded) :is(#exitSearch,#runSearch),.expanded #openSearch{display:none}

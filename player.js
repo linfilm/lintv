@@ -204,13 +204,21 @@ function renderPanel(){
     items.append(choice(autoNext?'连播已开':'连播已关',()=>{autoNext=!autoNext;save('auto',autoNext);renderPanel()},autoNext));
     items.append(btn('片头片尾',()=>openPanel('skip')));
     items.append(btn('还原亮度',()=>{dim(1);closePanel()}));
+      const id=selected?.routes[route]?.index;
+      if(id!==undefined){
+        const flagged=quality[feeds[id][1]]?.flaggedAt>Date.now()-7*day;
+        items.append(btn(feeds[id][0]+(flagged?' · 撤销标记':' · 标记广告或水印'),()=>{
+          recordLine(id,flagged?'unflag':'flag');
+          closePanel();hint(flagged?'已撤销标记':'7 天内降低该片源的推荐优先级',2400);
+        },'span'));
+      }
     if(typeof video.webkitEnterFullscreen==='function')items.append(btn('系统全屏',()=>{
       closePanel();try{video.webkitEnterFullscreen()}catch{hint('请在开始播放后再试')}
     }));
     if(typeof video.webkitShowPlaybackTargetPicker==='function')items.append(btn('隔空播放',()=>{closePanel();video.webkitShowPlaybackTargetPicker()}));
     items.append(el('p','span','左右滑动调进度，双击两侧跳转 10 秒，长按临时加速。左侧上下滑调画面亮度，右侧调音量。iPhone 音量请用侧键。'));
   }else if(menu==='episodes'){
-    const routes=el('div','span playerOptions');
+    const routes=el('div','span playerOptions routeStrip');
     selected?.routes.forEach((l,i)=>routes.append(choice(feeds[l.index][0],()=>{
       closePanel();if(i!==route)$('lines').children[i]?.click();
     },i===route)));

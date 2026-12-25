@@ -167,6 +167,7 @@ function historyCard(item,i){
       $('confirm').close();
       if(index<0)return;
       recent.splice(index,1);
+      forgetResume(item);
       save('history',recent);
       renderRecent();
       if(tab==='history')renderLocal();
@@ -370,6 +371,7 @@ function navigate(where,text=''){
   for(const b of document.querySelectorAll('[data-go]'))b.classList.toggle('active',b.dataset.go===tab);
   for(const b of $('topics').children)b.classList.toggle('active',b.textContent===tab);
   renderRecent();window.scrollTo(0,0);
+  if(recent.length&&(tab==='history'||tab==='me'))warmResumePlayer();
   if(tab==='me')renderProfile();
   else if(categories.indexOf(where)>0)catalog.open();
   else if(local){renderLocal();if(tab==='saved')checkSavedUpdates()}
@@ -384,7 +386,7 @@ $('change').onclick=()=>{
   if(['saved','history'].includes(tab)){
     $('question').textContent='确定清空'+$('heading').textContent+'？';
     $('yes').textContent='清空';
-    $('yes').onclick=()=>{if(tab==='saved'){favorites=[];save('favorites',[])}else{recent=[];save('history',[])}$('confirm').close();renderLocal();renderRecent();updateFav()};
+    $('yes').onclick=()=>{if(tab==='saved'){favorites=[];save('favorites',[])}else{recent=[];save('history',[]);forgetResume()}$('confirm').close();renderLocal();renderRecent();updateFav()};
     $('confirm').showModal();
   }else{pg=query?1:pg%8+1;browse(false,true)}
 };
@@ -440,7 +442,15 @@ function playerInView(){
 function matchingEpisode(eps,ep,index){
   const exact=eps.findIndex(e=>norm(e.name)===norm(ep.name));
   if(exact>=0)return exact;
-  const number=s=>String(s).match(/^(?:第|EP)?0*(\d+)(?:集|话|期)?$/i)?.[1];
+  const number=s=>{
+    const label=norm(s);
+    const arabic=label.match(/^(?:第|ep)?0*(\d+)(?:集|话|期)?$/)?.[1];
+    if(arabic)return arabic;
+    const cn=label.match(/^第([一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])[集话期]$/)?.[1];
+    if(!cn)return;
+    const digits='零一二三四五六七八九',[a,b]=cn.split('十');
+    return String(b===undefined?digits.indexOf(a):(a?digits.indexOf(a):1)*10+digits.indexOf(b));
+  };
   const num=number(ep.name);
   if(num)return eps.findIndex(e=>number(e.name)===num);
   return eps.length===1&&index===0&&mediaGroup(selected.type)==='movie'?0:-1;
@@ -484,6 +494,10 @@ function loadHls(priority='auto'){
     const s=el('script');s.fetchPriority=priority;s.src='./vendor/hls.light.min.js';s.onload=ok;s.onerror=()=>{loadLib=null;fail()};document.head.append(s);
   });return loadLib
 }
+function warmResumePlayer(){
+  if(!preferNative&&window.MediaSource&&!navigator.connection?.saveData&&!document.hidden&&!loadLib&&!window.Hls)
+    loadHls().catch(()=>{});
+}
 // Prepare only the local decoder, never prefetch third-party playlists or video.
 if(!preferNative&&window.MediaSource){
   const warm=()=>{
@@ -498,7 +512,39 @@ if(!preferNative&&window.MediaSource){
     setTimeout(()=>window.requestIdleCallback?requestIdleCallback(warm,{timeout:3000}):warm(),1300);
   },{once:true});
 }
-// Keep routes in this tab only. Expired or disabled routes never seed a new player.
+// Save one verified route per recent title, separately from transferable history.
+const resumeTTL=6*3600000;
+function resumeLines(){
+  const rows=read('resumeLines',[]),now=Date.now();
+  return Array.isArray(rows)?rows.slice(0,4).filter(r=>r&&typeof r.title==='string'&&
+    r.until>now&&r.until<=now+resumeTTL&&Number.isInteger(r.index)&&enabled[r.index]&&
+    feeds[r.index]?.[1]===r.host&&recent.some(x=>same(x,r)&&x.src===r.index)):[];
+}
+function writeResume(rows){
+  try{
+    if(rows.length)localStorage.setItem('lintv:resumeLines',JSON.stringify(rows));
+    else localStorage.removeItem('lintv:resumeLines');
+  }catch{} // Optional cache. History and playback must still work without it.
+}
+function forgetResume(item){
+  writeResume(item?resumeLines().filter(r=>!same(r,item)):[]);
+}
+function rememberLine(line){
+  if(!rememberProgress||line.cached||!enabled[line.index]||line.unavailable)return;
+  const record={title:selected.title,year:selected.year,type:selected.type,index:line.index,
+    host:feeds[line.index][1],eps:line.eps,until:Date.now()+resumeTTL};
+  if(JSON.stringify(record).length>65536)return;
+  writeResume([record,...resumeLines().filter(r=>!same(r,selected))].slice(0,4));
+}
+function cachedResume(last){
+  if(!rememberProgress||!Number.isInteger(last?.src)||!enabled[last.src]||routeScore({index:last.src})>=12000)return;
+  const row=resumeLines().find(r=>r.index===last.src&&same(r,last));
+  if(!Array.isArray(row?.eps)||!row.eps.length||!row.eps.every(ep=>typeof ep?.name==='string'&&
+    typeof ep.url==='string'&&httpsURL(ep.url)===ep.url&&/\.(m3u8|mp4|m4v)(?:[?#]|$)/i.test(ep.url)))return;
+  return {index:row.index,eps:row.eps,cached:true};
+}
+writeResume(rememberProgress?resumeLines():[]);
+// Other routes remain in memory for this tab only.
 const recentRoutes=[];
 function isMatch(x,item){
   return same(x,item)&&!String(x.type||'').includes('解说')&&
@@ -533,7 +579,7 @@ function keepRoutes(item){
     recentRoutes.unshift(hit);
     recentRoutes.length=Math.min(recentRoutes.length,8);
   }
-  hit.routes=item.routes.filter(l=>!l.unavailable);
+  hit.routes=item.routes.filter(l=>!l.unavailable&&!l.cached);
 }
 // Use the active HLS loader's rolling window. No parallel downloads or disk cache.
 function rollingBuffer(engine,network){
@@ -598,7 +644,17 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
       navigator.onLine!==false&&!window.playerUI?.hold();
   }
   function retry(){
-    if(!canRecover()||tried.size>=feeds.length)return false;
+    if(!canRecover())return false;
+    const position=tracking?(video.currentTime||lastPosition):seek;
+    const fresh=selected.routes[route].fresh;
+    if(fresh){
+      const match=matchingEpisode(fresh.eps,ep,episode);
+      if(match>=0&&fresh.eps[match].url!==ep.url){
+        selected.routes[route]=fresh;
+        play(route,match,position,tried,tracking?performance.now():begin);
+        return true;
+      }
+    }
     const candidate=selected.routes.filter(l=>{
       if(!enabled[l.index]||tried.has(l.index))return false;
       const match=matchingEpisode(l.eps,ep,episode);
@@ -606,7 +662,6 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     })
       .sort((a,b)=>routeScore(a)-routeScore(b))[0];
     if(!candidate)return false;
-    const position=tracking?(video.currentTime||lastPosition):seek;
     play(selected.routes.indexOf(candidate),matchingEpisode(candidate.eps,ep,episode),position,tried,tracking?performance.now():begin);
     return true;
   }
@@ -641,6 +696,7 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     if(seq!==playID||failed)return;
     failed=true;clearTimeout(failureTimer);clearWait();
     selected.routes[route].unavailable=true;
+    if(selected.routes[route].cached)forgetResume(selected);
     const cached=recentRoutes.find(r=>same(r,selected));
     if(cached)cached.routes=cached.routes.filter(l=>l.index!==id);
     recordLine(id,'fail');
@@ -676,7 +732,9 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     $('status').textContent=video.paused?'轻点视频中的播放键开始观看。':'';
   };
   video.onplaying=()=>{
+    const opening=!tracking;
     failed=false;clearTimeout(failureTimer);clearWait();$('status').textContent='';tracking=true;started=Date.now();track();
+    if(opening)rememberLine(selected.routes[route]);
     tuneBuffer?.();
     if(!video.requestVideoFrameCallback)shownFrame()
   };
@@ -713,8 +771,8 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
       if(video.canPlayType('application/vnd.apple.mpegurl'))return nativePlay();
       return fail();
     }
-    const resume=recent.find(x=>same(x,selected)&&x.num===episode);
-    const startPosition=seek>0&&seek+5<resume?.duration?seek:-1;
+    const resume=recent.find(x=>same(x,selected)&&matchingEpisode(selected.routes[route].eps,{name:x.ep},x.num)===episode);
+    const startPosition=seek>0&&(!resume?.duration||seek+5<resume.duration)?seek:-1;
     const policy=Hls.DefaultConfig.fragLoadPolicy.default;
     hls=new Hls({
       startPosition,enableWorker:true,startFragPrefetch:true,
@@ -748,26 +806,35 @@ function openFilm(item){
   screenBox.showModal();screenBox.scrollTop=0;
   window.playerUI?.open();
   const last=recent.find(x=>same(x,item));
-  const startPlayback=()=>{
-    const best=[...selected.routes].sort((a,b)=>routeScore(a)-routeScore(b)||Number(b.index===last?.src)-Number(a.index===last?.src))[0];
-    const match=last?matchingEpisode(best.eps,{name:last.ep},last.num):0;
-    play(selected.routes.indexOf(best),match>=0?match:last?.num||0,last?.time||0,new Set(),openAt);
-  };
+  const match=l=>last?.ep?matchingEpisode(l.eps,{name:last.ep},last.num):(last?.num||0);
+  const playable=l=>{const n=match(l);return n>=0&&n<l.eps.length};
   const priority=preferredLines(available());
-  const needed=priority.filter(id=>!selected.routes.some(l=>l.index===id));
+  if(last){
+    const saved=cachedResume(last);
+    if(saved&&playable(saved)&&!selected.routes.some(l=>l.index===saved.index&&playable(l))){
+      selected.routes=selected.routes.filter(l=>l.index!==saved.index);
+      selected.routes.unshift(saved);
+    }
+    const pos=priority.indexOf(last.src);
+    if(pos>0&&routeScore({index:last.src})<12000)priority.unshift(...priority.splice(pos,1));
+  }
+  const needed=priority.filter(id=>!selected.routes.some(l=>l.index===id&&!l.cached&&playable(l)));
   let launched=false,startTimer;
   const begin=()=>{
-    if(launched||signal.aborted||!selected.routes.length)return;
+    if(launched||signal.aborted||!selected.routes.some(playable))return;
     launched=true;clearTimeout(startTimer);
-    selected.routes.sort((a,b)=>routeScore(a)-routeScore(b));
+    selected.routes.sort((a,b)=>priority.indexOf(a.index)-priority.indexOf(b.index));
     keepRoutes(selected);
-    startPlayback();
+    const best=selected.routes.find(playable);
+    play(selected.routes.indexOf(best),match(best),last?.time||0,new Set(),openAt);
   };
   const consider=()=>{
-    if(!selected.routes.length||launched)return;
-    const first=selected.routes.some(l=>l.index===priority[0]);
+    if(launched)return;
+    const ready=selected.routes.filter(playable);
+    if(!ready.length)return;
+    const first=ready.some(l=>l.index===priority[0]);
     if(first||!needed.length)return begin();
-    const viable=selected.routes.some(l=>routeScore(l)<12000);
+    const viable=ready.some(l=>routeScore(l)<12000);
     const remaining=(viable?120:950)-(performance.now()-openAt);
     clearTimeout(startTimer);
     if(remaining<=0)begin();else startTimer=setTimeout(begin,remaining);
@@ -778,16 +845,31 @@ function openFilm(item){
     let items;
     try{({list:items}=await apiList(id,item.title.replace(/\s+/g,''),0,1,signal))}catch{return}
     if(signal.aborted)return;
-    const evidence=items.find(x=>isMatch(x,item));
+    const evidence=items.find(x=>isMatch(x,item)&&playable(x.routes[0]));
     if(!evidence)return;
-    selected.routes.push(evidence.routes[0]);
+    const idx=selected.routes.findIndex(l=>l.index===id);
+    const fresh=evidence.routes[0];
+    if(idx<0)selected.routes.push(fresh);
+    else if(launched&&idx===route){
+      const current=selected.routes[idx].eps[episode];
+      const n=matchingEpisode(fresh.eps,current,episode);
+      if(n>=0&&fresh.eps[n].url===current.url){
+        const redraw=n!==episode||fresh.eps.length!==selected.routes[idx].eps.length||
+          fresh.eps.some((ep,i)=>ep.name!==selected.routes[idx].eps[i].name);
+        selected.routes[idx]=fresh;
+        episode=n;if(redraw)drawEpisodes();
+        if(tracking)rememberLine(fresh);
+      }else selected.routes[idx].fresh=fresh;
+    }
+    else selected.routes[idx]=fresh;
     keepRoutes(selected);
     if(!selected.pic)selected.pic=evidence.pic;
     if(!launched)consider();else if(!tryNext?.())drawLines();
   }).then(()=>{
     if(signal.aborted)return;
-    if(selected.routes.length){begin();return}
-    $('status').textContent='未找到匹配的播放线路。';
+    if(launched)return;
+    if(selected.routes.some(playable)){begin();return}
+    $('status').textContent=last?'暂未找到上次观看的剧集，请搜索其他版本。':'未找到匹配的播放线路。';
     $('lines').append(btn('搜索其他版本',()=>{screenBox.close();navigate('search',item.title.split(' ')[0])},'soft'));
   });
 

@@ -48,6 +48,7 @@ const profileRecords=(()=>{
       throw error;
     }
     favorites=saved;recent=watched;
+    forgetResume();
     updateFav();renderRecent();renderProfile();
   }
   return {snapshot,prepare,commit};
@@ -90,6 +91,7 @@ $('nameForm').onsubmit=e=>{
 $('autoPlay').onchange=e=>{autoNext=e.target.checked;save('auto',autoNext)};
 $('keepProgress').onchange=e=>{
   rememberProgress=e.target.checked;
+  if(!rememberProgress)forgetResume();
   save('rememberTerms',rememberTerms);save('remember',rememberProgress);
 };
 $('keepTerms').onchange=e=>{rememberTerms=e.target.checked;save('rememberTerms',rememberTerms)};
@@ -105,6 +107,7 @@ $('chooseFeeds').onclick=()=>{
     box.type='checkbox';box.setAttribute('role','switch');box.checked=!!enabled[i];
     box.onchange=()=>{
       enabled[i]=box.checked;save('feeds',enabled);
+      if(!enabled[i])writeResume(resumeLines());
       resultsCache.clear();try{sessionStorage.removeItem(firstPageKey)}catch{}
       const best=order.find(id=>enabled[id]);
       $('feedList').querySelector('.recommended')?.remove();

@@ -1,5 +1,16 @@
 // Cache only public, same-origin application files. No searches, images from providers or streams.
-const version='lintv-shell-v19';
+const version='lintv-shell-v20';
+const decoder=new URL('vendor/hls.light.min.js',self.registration.scope).href;
+// Carry only an identical decoder across shell updates. A miss loads normally on demand.
+async function keepDecoder(cache){
+  try{
+    const prior=await caches.match(decoder);
+    if(!prior?.ok)return;
+    const digest=await crypto.subtle.digest('SHA-256',await prior.clone().arrayBuffer());
+    const hex=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    if(hex==='f7e2119b620b9e46b765e9fb85c4ef8a6295b07cf29b87907425103d76518a7f')await cache.put(decoder,prior);
+  }catch{}
+}
 const paths=['./','index.html','style.css','player.css','site.js','player.js','feed.js','catalog.js','search.js','app.webmanifest','icons/linema.svg?linema2','icons/sun.svg?linema2','icons/180.png?linema2','icons/192.png?linema2','icons/512.png?linema2','icons/maskable.png','icons/scene0.webp','icons/scene1.webp','icons/scene2.webp','vendor/hls.light.min.js'];
 paths.push('profile.css','profile.js');
 paths.push('icons/joy-of-life-2.webp','icons/nirvana-in-fire.webp','icons/blossoms-shanghai.webp');
@@ -12,7 +23,10 @@ self.addEventListener('install',e=>e.waitUntil((async()=>{
   // Later slides and secondary artwork are stored the first time they are used.
   const core=paths.filter(p=>p!=='index.html'&&!p.includes('vendor/')&&
     (!p.endsWith('.webp')||p==='icons/joy-of-life-2.webp'));
-  await c.addAll(core.map(p=>new Request(new URL(p,self.registration.scope),{cache:updating?'reload':'default'})));
+  await Promise.all([
+    c.addAll(core.map(p=>new Request(new URL(p,self.registration.scope),{cache:updating?'reload':'default'}))),
+    updating&&keepDecoder(c)
+  ]);
   await self.skipWaiting();
 })()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
@@ -28,12 +42,14 @@ self.addEventListener('fetch',e=>{
     if(url.href===new URL('index.html',self.registration.scope).href)url.href=self.registration.scope;
   }
   if(!allowed.has(url.href))return;
-  e.respondWith((async()=>{
+  const result=(async()=>{
     const c=await caches.open(version);
     const local=await c.match(url.href);
-    if(local)return local;
+    if(local)return {response:local};
     const response=await fetch(url.href);
-    if(response.ok)try{await c.put(url.href,response.clone())}catch{}
-    return response;
-  })());
+    const stored=response.ok?c.put(url.href,response.clone()).catch(()=>{}):null;
+    return {response,stored};
+  })();
+  e.respondWith(result.then(r=>r.response));
+  e.waitUntil(result.then(r=>r.stored));
 });

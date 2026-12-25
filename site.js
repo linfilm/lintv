@@ -695,6 +695,7 @@ async function play(line,n,seek=0,session={tried:new Set(),urls:new Set(),stalls
     const at=video.currentTime;
     stallStart=performance.now();
     const afterSeek=stallStart-seekedAt<900;
+    const switchingBoost=window.playerUI?.switchingBoost;
     let counted=false,marked=false,penalized=false,adjusted=false;
     const limit=slow?7500:5000;
     const stillWaiting=()=>!video.paused&&!video.seeking&&video.readyState<3&&Math.abs(video.currentTime-at)<.2;
@@ -729,7 +730,8 @@ async function play(line,n,seek=0,session={tried:new Set(),urls:new Set(),stalls
       const frequent=counted&&((recentStalls.length>=4&&lost>=750)||
         (recentStalls.length>=3&&lost>=1400)||
         (recentStalls.length>=2&&elapsed>=500&&lost>=2000));
-      if(frequent&&!marked){
+      // Count stalls normally, but let a temporary speed change settle before switching sources.
+      if(frequent&&!marked&&(!switchingBoost||elapsed>=600)){
         marked=true;recordLine(id,'unstable');
         if(now-session.lastSwitch>=30000){
           if(retry(true))return;

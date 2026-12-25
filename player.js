@@ -118,6 +118,7 @@ function bufferedEnd(t){
 function updateBuffer(){
   const total=duration(),end=total?bufferedEnd(video.currentTime):0;
   range.style.setProperty('--buf',end?Math.min(100,100*end/total)+'%':'0%');
+  if(gesture?.boost)adjustBoost(end);
   if(menu==='more')updateStreamInfo();
 }
 function updateStreamInfo(){
@@ -312,9 +313,34 @@ function goBack(){
   return false;
 }
 screenBox.addEventListener('cancel',e=>{if(goBack())e.preventDefault()});
+// Keep the selected rate separate from the temporary long-press rate.
+let boostChangedAt=-Infinity;
+function temporaryRate(rate){
+  if(video.playbackRate===rate)return;
+  boostChangedAt=performance.now();
+  video.playbackRate=rate;
+}
+function adjustBoost(end){
+  const g=gesture;
+  if(!g?.boost||video.paused||video.ended||video.seeking)return;
+  const target=speed>=2?3:2;
+  const ahead=end-video.currentTime;
+  const complete=end>0&&duration()>0&&end>=duration()-.05;
+  // Use different start/stop thresholds so segment arrivals don't flap the rate.
+  const reserve=target*(g.fast?1.2:2);
+  const unknown=!video.buffered.length&&video.readyState===4;
+  const fast=speed===target||((g.fast||video.readyState>=3)&&(complete||unknown||ahead>=reserve));
+  if(g.fast===fast)return;
+  g.fast=fast;
+  temporaryRate(fast?target:speed);
+  hint(fast?'快进  '+target+'×':'缓冲较少 · 保持 '+speed+'×',0);
+}
 function restore(){
   clearTimeout(holdTimer);
-  if(gesture?.boost)video.playbackRate=speed;
+  if(gesture?.boost){
+    temporaryRate(speed);
+    $('feedback').hidden=true;
+  }
   gesture=null;
 }
 function down(e){
@@ -327,11 +353,11 @@ function down(e){
   const fraction=(rotated?e.clientY-bounds.top:e.clientX-bounds.left)/width;
   gesture={x:e.clientX,y:e.clientY,rotated,fraction,width,height,at:video.currentTime||0,v:video.volume,b:brightness,axis:'',pointer:e.pointerId};
   holdTimer=setTimeout(()=>{
-    if(gesture&&!gesture.axis&&!video.paused&&!locked){
-      gesture.boost=true;video.playbackRate=speed>=2?3:2;
-      hint('快进  '+video.playbackRate+'×',0);
+    if(gesture&&!gesture.axis&&!video.paused&&!video.seeking&&!locked){
+      gesture.boost=true;
+      adjustBoost(bufferedEnd(video.currentTime));
     }
-  },480);
+  },380);
 }
 function move(e){
   if(!gesture){if(e.pointerType==='mouse'&&locked)showUnlock();return}
@@ -355,8 +381,13 @@ function move(e){
 function up(e,cancel=false){
   if(locked){showUnlock();return}
   if(!gesture||gesture.pointer!==e.pointerId)return;
-  const g=gesture;restore();if(g.axis||g.boost||cancel)reveal();
-  if(cancel||g.boost){$('feedback').hidden=true;reflect();return}
+  const g=gesture;restore();
+  if(g.boost){
+    if(!view.classList.contains('quiet'))reveal();
+    return;
+  }
+  if(g.axis||cancel)reveal();
+  if(cancel){$('feedback').hidden=true;reflect();return}
   if(g.axis){
     if(g.target!=null)seek(g.target);return;
   }
@@ -445,12 +476,14 @@ for(const event of ['loadedmetadata','playing','enterpictureinpicture','leavepic
 }
 syncPip();
 function waiting(){
+  if(gesture?.boost)adjustBoost(bufferedEnd(video.currentTime));
   clearTimeout(bufferTimer);
   bufferTimer=setTimeout(()=>{if(!video.paused&&screenBox.open&&!video.ended)$('buffering').hidden=false},500)
 }
 function ready(){clearTimeout(bufferTimer);$('buffering').hidden=true}
 video.addEventListener('waiting',waiting);video.addEventListener('playing',ready);
 video.addEventListener('pause',ready);video.addEventListener('error',ready);
+for(const event of ['pause','ended','error'])video.addEventListener(event,()=>{if(gesture?.boost)restore()});
 video.addEventListener('volumechange',sound);
 video.addEventListener('timeupdate',()=>{if(!sliding&&gesture?.axis!=='x')reflect();if(deadline)tick();endCredits()});
 video.addEventListener('durationchange',()=>reflect());
@@ -472,6 +505,7 @@ document.addEventListener('keydown',e=>{
 });
 window.playerUI={
   updateStreamInfo,
+  get switchingBoost(){return performance.now()-boostChangedAt<500},
   get rate(){return speed},
   set rate(value){if(speeds.includes(value)){speed=value;save('speed',speed);applyRate()}},
   update,

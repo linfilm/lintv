@@ -21,7 +21,7 @@ function icon(id,name,text){
 }
 for(const [id,k] of Object.entries({collapse:'back',lockScreen:'lock',unlock:'unlock',rewind:'skip',forward:'skip',fullMode:'full',pipMode:'pip',optionsBtn:'more',goPrev:'forwardEp',goNext:'forwardEp',panelClose:'close'}))icon(id,k);
 for(const id of ['goPrev','rewind'])$(id).querySelector('svg').style.transform='scaleX(-1)';
-const speeds=[0.5,0.75,1,1.25,1.5,1.75,2,2.5,3];
+const speeds=playbackSpeeds;
 let speed=read('speed',1),fit='contain',brightness=1,locked=false,sliding=false;
 if(!speeds.includes(speed))speed=1;
 let hideTimer,msgTimer,tapTimer,holdTimer,bufferTimer,timerTick,unlockTimer,deadline=0,afterEpisode=false,sleeping=false;
@@ -382,6 +382,8 @@ document.addEventListener('keydown',e=>{
   if(act){e.preventDefault();act();reveal()}
 });
 window.playerUI={
+  get rate(){return speed},
+  set rate(value){if(speeds.includes(value)){speed=value;save('speed',speed);applyRate()}},
   update,
   open(){
     cuts=read('cuts:'+norm(selected.title),{intro:0,outro:0});

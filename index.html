@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="1.4.1">
+<meta name="version" content="1.5.0">
 <link rel="preload" href="./icons/scene0.webp" as="image" fetchpriority="high">
 <link rel="preconnect" href="https://4ketf1jgc1nbd.doubaoapps.com" crossorigin>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -19,11 +19,13 @@
 <link rel="manifest" href="./app.webmanifest">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./player.css">
+<link rel="stylesheet" href="./profile.css">
 <script defer src="./feed.js"></script>
 <script defer src="./catalog.js"></script>
 <script defer src="./site.js"></script>
 <script defer src="./search.js"></script>
 <script defer src="./player.js"></script>
+<script defer src="./profile.js"></script>
 </head>
 <body>
 <header><div class="wrap top">
@@ -46,7 +48,7 @@
   <section id="pastWatch"><div class="bar"><h2>观看历史</h2><button id="allHistory" class="link">更多 ›</button></div><div id="watched" class="pairs"></div></section>
 </div>
 </div>
-<div class="tools"><button data-go="history" data-icon="history" aria-label="观看历史" title="观看历史"></button><button data-go="saved" data-icon="heart" aria-label="我的收藏" title="我的收藏"></button></div>
+<div class="tools"><button data-go="history" data-icon="history" aria-label="观看历史" title="观看历史"></button><button data-go="saved" data-icon="heart" aria-label="我的收藏" title="我的收藏"></button><button data-go="me" data-icon="user" aria-label="我的" title="我的"></button></div>
 </div></header>
 <main class="wrap">
 <section id="spot" aria-label="国剧精选">
@@ -58,9 +60,60 @@
 <section id="library"><div class="bar"><h2 id="heading">国产热播</h2><button class="link" id="change" data-icon="refresh">换一批</button></div>
 <div id="filters" role="group" aria-label="分类筛选"></div><div id="grid" class="grid" aria-busy="true"></div>
 <p id="message" role="status"></p><button class="soft" id="load" hidden>加载更多</button></section>
+<section id="profile" aria-label="我的" hidden>
+  <div class="me-banner">
+    <div class="me-identity">
+      <img src="./icons/sun.svg?linema2" alt="" width="54" height="54">
+      <div><button id="rename" data-icon="edit" aria-label="修改本机昵称"><span id="nickname">我的放映厅</span></button>
+      <p id="storageMode">本机模式 · 记录仅保存在此浏览器</p></div>
+    </div>
+    <div class="me-links">
+      <button data-go="saved" data-icon="heart">我的收藏 <strong id="favCount">0</strong></button>
+      <button data-go="history" data-icon="history">观看历史 <strong id="watchCount">0</strong></button>
+    </div>
+  </div>
+  <div id="meResume" hidden>
+    <h2>继续观看</h2>
+    <button id="resumeLast"><span id="lastCover"></span><span id="lastInfo"><strong id="lastTitle"></strong><small id="lastPosition"></small><progress id="lastProgress" max="100" aria-label="播放进度"></progress></span><span data-icon="play"></span></button>
+  </div>
+  <div class="me-columns">
+    <section><h2>播放设置</h2>
+      <div class="me-list">
+        <label>自动播放下一集<input id="autoPlay" type="checkbox" role="switch"></label>
+        <label>默认倍速<select id="defaultSpeed" aria-label="默认倍速"></select></label>
+        <button id="chooseFeeds">片源管理<span id="feedCount"></span><i data-icon="next"></i></button>
+      </div>
+    </section>
+    <section><h2>记录与同步</h2>
+      <div class="me-list">
+        <label>保存观看进度<input id="keepProgress" type="checkbox" role="switch"></label>
+        <label>保存搜索历史<input id="keepTerms" type="checkbox" role="switch"></label>
+        <button id="accountEntry">账号与备份<span>仅本机</span><i data-icon="next"></i></button>
+      </div>
+    </section>
+  </div>
+</section>
 </main>
 <footer class="wrap"><a href="https://github.com/linfilm/lintv" aria-label="Linema 源码及 AGPL 许可" title="源码及 AGPL 许可">Linema</a> · 仅供个人观看有权使用的内容</footer>
-<nav id="dock" aria-label="快捷操作"><button data-go="首页" data-icon="home">首页</button><button data-go="saved" data-icon="heart">收藏</button><button data-go="history" data-icon="history">历史</button></nav>
+<nav id="dock" aria-label="快捷操作"><button data-go="首页" data-icon="home">首页</button><button data-go="saved" data-icon="heart">收藏</button><button data-go="history" data-icon="history">历史</button><button data-go="me" data-icon="user">我的</button></nav>
+<dialog id="nameDialog" aria-labelledby="nameHeading">
+  <div class="dialogTitle"><h2 id="nameHeading">本机昵称</h2><button data-close data-icon="close" aria-label="关闭"></button></div>
+  <form class="pad" id="nameForm"><input id="newName" autocomplete="off" maxlength="18" placeholder="我的放映厅" aria-label="昵称"><button class="primary">保存</button></form>
+</dialog>
+<dialog id="sourcesDialog" aria-labelledby="sourcesHeading">
+  <div class="dialogTitle"><h2 id="sourcesHeading">片源管理</h2><button data-close data-icon="close" aria-label="关闭"></button></div>
+  <div class="pad"><div id="feedList" class="me-list"></div><p>搜索词、片名和分类条件会经第三方转发服务发送给已启用的片源。关闭全部片源后，无法检索或播放。</p></div>
+</dialog>
+<dialog id="accountDialog" aria-labelledby="accountHeading">
+  <div class="dialogTitle"><h2 id="accountHeading">账号与备份</h2><button data-close data-icon="close" aria-label="关闭"></button></div>
+  <div class="pad">
+    <section id="cloudStatus"><h3>本机模式</h3><p>微信授权、手机号登录和云同步尚未开通。换设备或清除浏览器数据前，请先导出备份。</p></section>
+    <h3>转移观看记录</h3><p>备份包含收藏、观看历史和播放进度，不含搜索词和视频文件。请妥善保管。</p>
+    <div class="row"><button id="exportData" class="primary">导出备份</button><button id="importData" class="soft">导入备份</button></div>
+    <input id="backupFile" type="file" accept=".json,application/json" hidden>
+    <p id="backupStatus" role="status"></p>
+  </div>
+</dialog>
 <dialog id="screen" aria-labelledby="now"><div class="dialogTitle"><button data-close data-icon="back" aria-label="退出播放"></button><h2 id="now"></h2><button id="star" data-icon="heart" aria-label="收藏"></button><button id="share" data-icon="share" aria-label="分享片名"></button></div>
 <div id="viewer" role="region" aria-label="视频播放器">
 <div id="stage">

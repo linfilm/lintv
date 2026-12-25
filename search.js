@@ -62,7 +62,7 @@
   function submit(value){
     const term=value.trim();
     if(!term){input.focus();return}
-    if(read('remember',true)){
+    if(rememberTerms){
       terms=[term,...terms.filter(t=>norm(t)!==norm(term))].slice(0,24);
       save('terms',terms);
     }

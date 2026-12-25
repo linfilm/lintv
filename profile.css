@@ -1,0 +1,64 @@
+#profile{max-width:900px;margin:10px auto 0}
+.me-banner{position:relative;isolation:isolate;overflow:hidden;border-radius:21px;background:#1a2229 url(icons/scene0.webp) 76% center/cover;color:#fff}
+.me-banner:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0b1019e0,transparent 87%),linear-gradient(0deg,#080e17dc,transparent 75%)}
+.me-identity{display:flex;gap:16px;align-items:center;padding:36px 32px 29px}
+.me-identity>div{min-width:0;text-shadow:0 1px 4px #000}
+.me-identity img{padding:12px;background:#101218ed;border:1px solid #ffffff47;border-radius:50%;width:64px;height:64px;flex:none}
+#rename{flex-direction:row-reverse;font-size:24px;font-weight:650;white-space:normal;overflow-wrap:anywhere;text-align:left;min-height:34px;gap:10px;max-width:100%;text-shadow:inherit}
+#rename svg{color:#ffffffe0;width:15px;height:15px}
+#storageMode{font-size:14px;color:#eeeeef;margin-top:4px}
+.me-links{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #ffffff1c;position:relative;background:#0d10162e}
+.me-links:after{position:absolute;content:"";top:30%;bottom:30%;left:50%;width:1px;background:#ffffff35}
+.me-links button{min-height:62px;font-size:16px;gap:9px}
+.me-links strong{font-variant-numeric:tabular-nums}
+.me-links svg{width:19px;height:19px}
+#profile h2{margin:26px 0 12px;font-size:19px}
+.me-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.me-list,#resumeLast{border-radius:16px;background:#191c22}
+.me-list{padding:0 18px}
+.me-list button,.me-list label,#feedList label{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:58px;cursor:pointer;color:#f2f2f3;font-size:16px;margin:0}
+.me-list>*+*{border-top:1px solid var(--edge)}
+.me-list button span,.me-list select{margin-left:auto;font-size:14px;color:#b4b7c1}
+.me-list select{background:#191c22;font-family:inherit;padding:8px 3px;border:none;cursor:pointer}
+.me-list i svg{width:16px;height:16px;color:var(--dim)}
+.me-list input{appearance:none;-webkit-appearance:none;width:43px;height:26px;border-radius:24px;background:#444953;cursor:pointer;position:relative;flex:none;margin:0}
+.me-list input:checked{background:#e93241}
+.me-list input:before{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:white;box-shadow:0 1px 4px #0003}
+.me-list input:checked:before{left:20px}
+#resumeLast{width:100%;justify-content:flex-start;padding:13px 18px 13px 13px;text-align:left;gap:16px}
+#lastCover{width:54px;height:74px;border-radius:8px;flex:none;overflow:hidden;background:#3c4755 url(icons/scene1.webp) 72% center/cover}
+#lastCover img{width:100%;height:100%;object-fit:cover}
+#lastInfo{white-space:normal;overflow-wrap:anywhere;flex:1;min-width:0;font-size:16px}
+#lastInfo small{color:var(--dim);display:block;margin-top:5px;font-size:13px}
+#lastProgress{display:block;margin-top:10px;width:min(100%,320px);height:4px;accent-color:var(--red);border:0;appearance:none;background:#373b42;border-radius:4px;overflow:hidden}
+#lastProgress::-webkit-progress-bar{background:#373b42}
+#lastProgress::-webkit-progress-value{background:var(--red)}
+#resumeLast [data-icon]{display:grid;place-items:center;background:#e62d3a;border-radius:50%;width:38px;height:38px;flex:none}
+#resumeLast svg{width:18px;height:18px;margin-left:2px}
+#feedList{padding:0;background:none}
+#nameForm,#accountDialog .row{gap:10px}
+#newName{background:#22262e;border:1px solid #454a54;border-radius:10px;min-width:0;flex:1;height:45px;padding:0 12px;font-size:16px}
+#accountDialog h3{font-size:16px}
+#accountDialog .row button{flex:1;padding:0 12px}
+#backupStatus:empty{display:none}
+#sourcesDialog .pad,#accountDialog .pad{padding-top:4px}
+@media(max-width:680px){
+  #profile{margin:0 auto}
+  .me-columns{grid-template-columns:1fr;gap:0}
+  .me-banner{border-radius:16px}
+  .me-banner:before{background:linear-gradient(90deg,#0c1019db,#10141c89 65%,transparent 90%),linear-gradient(0deg,#090e15c9,transparent 55%)}
+  .me-identity{padding:22px 16px;gap:12px}
+  .me-identity img{width:52px;height:52px;padding:10px}
+  #rename{font-size:20px;min-height:28px}
+  #storageMode{font-size:12px}
+  .me-links button{min-height:50px;font-size:14px;gap:7px}
+  .me-links svg{width:17px;height:17px}
+  #profile h2{margin:19px 2px 9px;font-size:17px}
+  .me-list{padding:0 15px}
+  .me-list button,.me-list label,#feedList label{min-height:51px;font-size:15px}
+  #resumeLast{gap:12px;padding:10px 14px 10px 10px}
+  #lastCover{width:48px;height:66px}
+  #lastInfo{font-size:15px}
+  #lastInfo small{font-size:12px}
+  #resumeLast [data-icon]{width:34px;height:34px}
+}

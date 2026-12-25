@@ -177,7 +177,7 @@ const catalog=(()=>{
     $('grid').setAttribute('aria-busy',String(loading));
     $('load').hidden=loading||!queue.length||!available().length;
     $('load').textContent=failed?'重试':'加载更多';
-    $('message').textContent=!available().length?'此浏览器已停用所有片源。':loading?(cards.length?'':'正在筛选…'):failed?'片库暂时无法访问，请重试。':cards.length?'':queue.length?'这批没有匹配的作品，可以加载更多或调整条件。':'没有匹配的作品，请调整条件。';
+    $('message').textContent=!available().length?'请在「我的 → 片源管理」中开启片源。':loading?(cards.length?'':'正在筛选…'):failed?'片库暂时无法访问，请重试。':cards.length?'':queue.length?'这批没有匹配的作品，可以加载更多或调整条件。':'没有匹配的作品，请调整条件。';
   }
   function choose(key,value){
     if(!value&& !choices[key])return;

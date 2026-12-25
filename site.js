@@ -1,6 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const icons={
+ user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-1a8 6 0 0 1 16 0v1Z',
+ edit:'M15 5l4 4M4 20l4-1 13-13-3-3L5 16Z',
  trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
  play:'M6 4L20 12 6 20Z',plus:'M5 12H19M12 5V19',check:'M4 12l5 5L20 6',prev:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6',back:'M20 12H4m7-7-7 7 7 7',
  heart:'M12 21 4 13C-3 5 7 0 12 7 17 0 27 5 20 13Z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M16 16l6 6',
@@ -34,6 +36,7 @@ let slide=0, timer;
 const categories=['首页','电视剧','电影','综艺','动漫','短剧'];
 let tab='首页',kind=0,query='',pg=1,cards=[],pending,filmRequest,selected=null,route=0,episode=0,hls=null;
 let favorites=read('favorites',[]),recent=read('history',[]),enabled=read('feeds',feeds.map(()=>true));
+const playbackSpeeds=[0.5,0.75,1,1.25,1.5,1.75,2,2.5,3];
 function summary(item){return {title:item.title,year:item.year||'',pic:item.pic||'',type:item.type||'',badge:item.badge||''}}
 function same(a,b){return norm(a.title)===norm(b.title)&&(!a.year||!b.year||a.year===b.year)}
 function liked(item){return favorites.some(x=>same(x,item))}
@@ -132,7 +135,8 @@ function renderLocal(){
   $('change').hidden=!items.length;
 }
 let autoNext=read('auto',true);
-const rememberProgress=read('remember',true);
+let rememberProgress=read('remember',true);
+let rememberTerms=read('rememberTerms',rememberProgress);
 const available=()=>feeds.map((_,i)=>i).filter(i=>enabled[i]);
 function addTo(collection,it){
   const match=collection.find(x=>same(x,it));
@@ -184,7 +188,7 @@ function browse(append=false,force=false){
     cards=[];paintGrid();
   }
   $('load').hidden=true;$('message').textContent='正在查询…';
-  if(!sources.length){$('message').textContent='此浏览器已停用所有片源。';return}
+  if(!sources.length){$('message').textContent='请在「我的 → 片源管理」中开启片源。';return}
   if(!append)$('grid').setAttribute('aria-busy','true');
   // Stagger alternate sources, cancel remaining requests as soon as one succeeds.
   if(!query){
@@ -226,7 +230,9 @@ function navigate(where,text=''){
   $('grid').setAttribute('aria-busy','false');
   pending?.abort();tab=where;query=text;pg=1;kind=Math.max(0,categories.indexOf(where)-1);
   const local=['history','saved'].includes(tab);
-  $('topics').classList.toggle('local-page',local);
+  $('topics').classList.toggle('local-page',local||tab==='me');
+  $('library').hidden=tab==='me';
+  $('profile').hidden=tab!=='me';
   $('spot').hidden=tab!=='首页';
   $('heading').textContent=local?(tab==='saved'?'我的收藏':'观看历史'):where==='search'?(query?'“'+query+'” 的搜索结果':'搜索影视'):'国产热播';
   $('query').value=text;$('load').hidden=true;$('load').textContent='加载更多';
@@ -235,7 +241,8 @@ function navigate(where,text=''){
   for(const b of document.querySelectorAll('[data-go]'))b.classList.toggle('active',b.dataset.go===tab);
   for(const b of $('topics').children)b.classList.toggle('active',b.textContent===tab);
   renderRecent();window.scrollTo(0,0);
-  if(categories.indexOf(where)>0)catalog.open();
+  if(tab==='me')renderProfile();
+  else if(categories.indexOf(where)>0)catalog.open();
   else if(local)renderLocal();
   else if(where==='search'&&!text){$('grid').replaceChildren();$('message').textContent='在上方输入片名，搜索多个来源。';$('change').hidden=true;$('query').focus()}
   else browse();
@@ -273,7 +280,8 @@ function track(){
   if(!tracking||!selected||!rememberProgress||!Number.isFinite(video.currentTime))return;
   const line=selected.routes[route],ep=line?.eps[episode];if(!ep)return;
   recent=recent.filter(x=>!same(x,selected));
-  recent.unshift({...summary(selected),ep:ep.name,num:episode,time:video.ended?0:Math.floor(video.currentTime),src:line.index});
+  recent.unshift({...summary(selected),ep:ep.name,num:episode,time:video.ended?0:Math.floor(video.currentTime),src:line.index,
+    duration:Number.isFinite(video.duration)?Math.round(video.duration):0,updated:Date.now(),finished:video.ended});
   recent=recent.slice(0,60);save('history',recent);
 }
 function stop(){
@@ -381,6 +389,7 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   }catch{fail()}
 }
 function openFilm(item){
+  if(!available().length){notice('请在「我的 → 片源管理」中开启片源');return}
   const openAt=performance.now();
   if(!preferNative&&!window.Hls)loadHls().catch(()=>{});
   filmRequest?.abort();filmRequest=new AbortController();const signal=filmRequest.signal;
@@ -422,7 +431,9 @@ $('download').onclick=()=>{
 };
 $('star').onclick=()=>toggleFav(selected);
 window.addEventListener('pagehide',track);
-screenBox.onclose=()=>{window.playerUI?.close();filmRequest?.abort();stop();selected=null;renderRecent();if(tab==='saved'||tab==='history')renderLocal()};
+video.addEventListener('seeked',track);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)track()});
+screenBox.onclose=()=>{window.playerUI?.close();filmRequest?.abort();stop();selected=null;renderRecent();if(tab==='saved'||tab==='history')renderLocal();if(tab==='me')renderProfile()};
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
 async function share(title){
   const url=new URL('./',location.href);if(title)url.searchParams.set('title',title);

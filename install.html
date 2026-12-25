@@ -14,52 +14,63 @@
 <meta name="apple-mobile-web-app-title" content="Linema">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <script defer src="./install.js"></script>
-<style>
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-html{color-scheme:dark;background:#0d0f13;color:#fafafa;font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
-body,h1,p,figure,ol{margin:0}
-body{min-height:100vh;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse 70% 60% at 20% 0%,#331b24,transparent);padding:calc(32px + env(safe-area-inset-top)) 22px calc(26px + env(safe-area-inset-bottom))}
-main{width:min(100%,800px);display:grid;grid-template-columns:1fr 260px;align-items:center;gap:60px}
-section{min-width:0}
-header{display:flex;align-items:center;gap:14px}
-header img:first-child{border-radius:24%;box-shadow:0 0 0 1px #ffffff20}
-h1{font-size:clamp(25px,5vw,33px);margin:24px 0 8px;letter-spacing:.02em}
-p,figcaption{color:#bec0c9;font-size:15px}
-ol{list-style:none;padding:0;counter-reset:step;margin:20px 0 26px}
-li{counter-increment:step;display:flex;gap:12px;padding:13px 0;border-bottom:1px solid #ffffff14;align-items:baseline}
-li:before{content:counter(step);flex:none;color:#ff8589;background:#ff484e20;line-height:26px;width:26px;text-align:center;border-radius:50%;font-weight:600;font-size:14px}
-nav{display:flex;flex-wrap:wrap;gap:10px}
-a,button{cursor:pointer;color:#fff;text-decoration:none;font:inherit;font-weight:600;border:0;border-radius:13px;min-height:48px;display:flex;align-items:center;justify-content:center;background:#ffffff10;flex:1;padding:8px 14px;white-space:nowrap}
-#install,nav:not(:has(#install:not([hidden]))) #open{background:#dc2538}
-#install:not([hidden]){flex-basis:100%}
-button:disabled{opacity:.65}
-:focus-visible{outline:3px solid #ff9d9d;outline-offset:3px}
-#status{margin-top:12px;color:#ffb4b6;overflow-wrap:anywhere;user-select:all}
-figure{text-align:center}
-figure img{display:block;width:246px;max-width:100%;height:auto;border-radius:18px;margin:auto}
-figcaption{margin-top:16px}
-@media(max-width:720px){main{display:block;max-width:435px}figure{display:none}h1{margin-top:20px}nav{font-size:15px}}
-</style>
+<link rel="stylesheet" href="./install.css">
 </head>
 <body>
 <main>
-<section>
-<header><img src="./icons/180.png?linema2" width="60" height="60" alt=""><img src="./icons/linema.svg?linema2" width="132" height="30" alt="Linema"></header>
-<h1 id="heading">添加到主屏幕</h1>
-<p id="note">添加后，轻点桌面上的 Linema 图标就能打开首页。</p>
-<ol id="steps">
-  <li>iPhone 请在 Safari 的共享菜单中选择「添加到主屏幕」。</li>
-  <li>安卓设备请在 Chrome 菜单中选择「添加到主屏幕」或「安装应用」。</li>
-</ol>
-<nav>
-  <button id="install" hidden>安装 Linema</button>
-  <a id="open" href="./">打开 Linema</a>
-  <button id="copy" hidden>复制安装链接</button>
-</nav>
-<p id="status" role="status" hidden></p>
-</section>
-<figure><img src="./icons/install-qr.png" width="492" height="492" alt="Linema 安装二维码"><figcaption>用手机或平板扫码添加</figcaption></figure>
+  <section aria-label="Linema 安装指引">
+    <header>
+      <img src="./icons/linema.svg?linema2" width="121" height="28" alt="Linema">
+      <label><select id="platform" aria-label="切换设备或浏览器">
+        <option value="ios">iPhone / iPad</option>
+        <option value="android">安卓 · Chrome</option>
+        <option value="embedded">微信等应用</option>
+        <option value="desktop">电脑 · Chrome / Edge</option>
+        <option value="mac">Mac · Safari</option>
+      </select></label>
+    </header>
+    <div id="native" hidden>
+      <h1>把 Linema 添加到桌面</h1>
+      <p>点下方按钮，再点系统弹窗里的「安装」。</p>
+      <button id="install" class="primary" hidden>安装 Linema</button>
+      <button id="manual" aria-expanded="false" aria-controls="guide">查看手动安装演示</button>
+    </div>
+    <div id="guide" hidden>
+      <div class="bar">
+        <span id="count"></span>
+        <button id="all" aria-controls="steps">查看全部步骤</button>
+      </div>
+      <div id="progress" aria-hidden="true"></div>
+      <div id="steps" aria-live="polite" aria-atomic="true"></div>
+      <div id="demo">
+        <button id="scene" type="button"></button>
+        <div class="caption">操作示意图 · 点红框预览下一步</div>
+        <details id="help">
+          <summary></summary>
+          <div id="answer"></div>
+        </details>
+      </div>
+      <nav>
+        <button id="back">上一步</button>
+        <button id="next" class="primary">下一步</button>
+      </nav>
+    </div>
+    <div id="done" hidden>
+      <img src="./icons/180.png?linema2" width="76" height="76" alt="">
+      <h1>已安装 Linema</h1>
+      <p>回到桌面或应用列表，点红色的 Linema 图标即可打开首页。</p>
+    </div>
+    <noscript>请打开浏览器的 JavaScript 以查看安装演示。iPhone 可在 Safari 共享菜单中选择「添加到主屏幕」。安卓可使用 Chrome 菜单中的「安装并创建快捷方式」。</noscript>
+    <footer>
+      <button id="copy" hidden>复制安装链接</button>
+      <a id="open" href="./">直接打开 Linema</a>
+    </footer>
+    <p id="status" role="status" hidden></p>
+  </section>
+  <figure>
+    <img src="./icons/install-qr.png" width="492" height="492" alt="Linema 安装二维码">
+    <figcaption>手机扫码，跟着演示添加</figcaption>
+  </figure>
 </main>
 </body>
 </html>

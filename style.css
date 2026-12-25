@@ -38,6 +38,7 @@ dialog{border:1px solid #fff1;background:#15181e;color:#fff;padding:0;max-width:
 footer a:hover{color:white}
 @media(hover:hover){.facet button:not(.chosen):hover,#searchTerms button:hover{color:white;background:#262a32}.pairs button:hover{color:#ff777e}}
 @media(max-width:880px){
+  #topics.local-page{display:none}
   .browsing>.bar{margin:3px 0 6px}
   #filters:not(:empty){gap:3px;padding-bottom:12px;margin-bottom:14px}
   .facet{gap:2px}

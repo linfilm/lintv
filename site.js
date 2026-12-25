@@ -226,6 +226,7 @@ function navigate(where,text=''){
   $('grid').setAttribute('aria-busy','false');
   pending?.abort();tab=where;query=text;pg=1;kind=Math.max(0,categories.indexOf(where)-1);
   const local=['history','saved'].includes(tab);
+  $('topics').classList.toggle('local-page',local);
   $('spot').hidden=tab!=='首页';
   $('heading').textContent=local?(tab==='saved'?'我的收藏':'观看历史'):where==='search'?(query?'“'+query+'” 的搜索结果':'搜索影视'):'国产热播';
   $('query').value=text;$('load').hidden=true;$('load').textContent='加载更多';

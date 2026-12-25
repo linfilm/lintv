@@ -34,9 +34,10 @@ const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s·：:�
 function buildUrl(src,params){
   return relay+'https://'+src[1]+'/api.php/provide/vod/?'+new URLSearchParams(params);
 }
-async function apiList(index,query,kind,page,outer){
+async function apiList(index,query,kind,page,outer,filter=null){
   const src=feeds[index], params={ac:'detail',pg:page};
-  if(query)params.wd=query;else params.t=src[kind+2];
+  if(filter)Object.assign(params,filter);
+  else if(query)params.wd=query;else params.t=src[kind+2];
   const controller=new AbortController(),cancel=()=>controller.abort();
   if(outer.aborted)cancel();
   outer.addEventListener('abort',cancel,{once:true});
@@ -50,14 +51,16 @@ async function apiList(index,query,kind,page,outer){
     for(const it of data.list.slice(0,80)){
       const title=String(it?.vod_name||'').trim();
       const type=String(it?.type_name||'').slice(0,20);
-      if(!title||/伦理|情色|成人|写真|福利|解说|预告|短剧|三级/.test(type))continue;
+      if(!title||/伦理|理论片|情色|成人|写真|福利|解说|预告|擦边|三级/.test(type))continue;
       if(query&&!norm(title).includes(norm(query)))continue;
       const eps=parsePlayUrl(it.vod_play_url);
       if(!eps.length)continue;
       const year=String(it.vod_year||'').match(/(?:19|20)\d\d/)?.[0]||'';
       const pic=httpsURL(String(it.vod_pic||'').replace(/^http:/,'https:'));
-      list.push({title,year,pic,type,badge:String(it.vod_remarks||'').slice(0,16),routes:[{index,eps}]});
+      const item={title,year,pic,type,badge:String(it.vod_remarks||'').slice(0,16),routes:[{index,eps}]};
+      if(filter)item.info=catalog.metadata(it,item);
+      list.push(item);
     }
-    return list;
+    return filter?{list,pages:Number(data.pagecount)||page+(data.list.length?1:0)}:list;
   }finally{clearTimeout(timer);outer.removeEventListener('abort',cancel)}
 }

@@ -42,7 +42,7 @@ function hint(text,ms=1150){
 }
 function endCredits(){
   if(!cuts.outro||advanced||!tracking||sleeping||video.paused||video.seeking||sliding||gesture||
-     !$('auto').checked||afterEpisode||$('nextEp').disabled||duration()<cuts.intro+cuts.outro+30)return;
+     !autoNext||afterEpisode||$('nextEp').disabled||duration()<cuts.intro+cuts.outro+30)return;
   if(duration()-video.currentTime<=cuts.outro){
     advanced=true;tracking=false;
     changeEp(episode+1);
@@ -201,7 +201,7 @@ function renderPanel(){
   }else if(menu==='more'){
     for(const [mode,label] of [['contain','适应画面'],['cover','铺满裁切'],['fill','拉伸填满']])
       items.append(choice(label,()=>{fit=mode;video.style.objectFit=mode;closePanel();hint(label)},mode===fit));
-    items.append(choice($('auto').checked?'连播已开':'连播已关',()=>{$('auto').click();renderPanel()},$('auto').checked));
+    items.append(choice(autoNext?'连播已开':'连播已关',()=>{autoNext=!autoNext;save('auto',autoNext);renderPanel()},autoNext));
     items.append(btn('片头片尾',()=>openPanel('skip')));
     items.append(btn('还原亮度',()=>{dim(1);closePanel()}));
     if(typeof video.webkitEnterFullscreen==='function')items.append(btn('系统全屏',()=>{

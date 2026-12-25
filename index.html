@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="1.3.1">
+<meta name="version" content="1.4.0">
 <link rel="preload" href="./icons/scene0.webp" as="image" fetchpriority="high">
 <link rel="preconnect" href="https://4ketf1jgc1nbd.doubaoapps.com" crossorigin>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -20,15 +20,33 @@
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./player.css">
 <script defer src="./feed.js"></script>
+<script defer src="./catalog.js"></script>
 <script defer src="./site.js"></script>
+<script defer src="./search.js"></script>
 <script defer src="./player.js"></script>
 </head>
 <body>
 <header><div class="wrap top">
 <a href="./" class="logo" aria-label="Linema 首页"><img src="./icons/linema.svg?linema2" width="440" height="100" alt="Linema"></a>
 <nav id="topics" aria-label="影视分类"></nav>
-<form id="finder" role="search"><button aria-label="搜索" data-icon="search"></button><input aria-label="搜索片名" id="query" placeholder="搜索剧名、电影" type="search" maxlength="256" autocomplete="off" enterkeyhint="search"></form>
-<div class="tools"><button data-go="history" data-icon="history" aria-label="观看历史" title="观看历史"></button><button data-go="saved" data-icon="heart" aria-label="我的收藏" title="我的收藏"></button><button id="more" data-icon="menu" aria-label="安装与设置" title="安装与设置"></button></div>
+<div id="findPanel">
+<form id="finder" role="search">
+  <button id="openSearch" type="button" aria-label="展开搜索" data-icon="search"></button>
+  <button id="exitSearch" type="button" aria-label="返回" data-icon="prev"></button>
+  <input aria-label="搜索片名" id="query" placeholder="搜索剧名、电影" type="search" maxlength="256" autocomplete="off" enterkeyhint="search">
+  <button id="runSearch" type="submit">搜索</button>
+</form>
+<div id="discovery" hidden>
+  <section id="pastSearch">
+    <div class="bar"><h2>搜索历史</h2><button id="manageSearch" class="link" aria-label="管理搜索历史" data-icon="trash"></button></div>
+    <div id="searchTerms"></div>
+    <div id="searchActions"><button class="link" id="expandTerms">展开全部</button><button class="link" id="clearTerms" hidden>全部清空</button></div>
+  </section>
+  <section><div class="bar"><h2>搜索推荐</h2><button id="shuffle" class="link" data-icon="refresh">换一批</button></div><div id="suggestions" class="pairs"></div></section>
+  <section id="pastWatch"><div class="bar"><h2>观看历史</h2><button id="allHistory" class="link">更多 ›</button></div><div id="watched" class="pairs"></div></section>
+</div>
+</div>
+<div class="tools"><button data-go="history" data-icon="history" aria-label="观看历史" title="观看历史"></button><button data-go="saved" data-icon="heart" aria-label="我的收藏" title="我的收藏"></button></div>
 </div></header>
 <main class="wrap">
 <section id="spot" aria-label="国剧精选">
@@ -38,10 +56,10 @@
 </section>
 <section id="resume" hidden><div class="bar"><h2>继续观看</h2><button class="link" data-go="history">查看全部</button></div><div class="rail" id="last"></div></section>
 <section id="library"><div class="bar"><h2 id="heading">国产热播</h2><button class="link" id="change" data-icon="refresh">换一批</button></div>
-<div id="filters" class="row"></div><div id="grid" class="grid" aria-busy="true"></div>
+<div id="filters" role="group" aria-label="分类筛选"></div><div id="grid" class="grid" aria-busy="true"></div>
 <p id="message" role="status"></p><button class="soft" id="load" hidden>加载更多</button></section>
 </main>
-<footer class="wrap">Linema · 仅供个人观看有权使用的内容</footer>
+<footer class="wrap"><a href="https://github.com/linfilm/lintv" aria-label="Linema 源码及 AGPL 许可" title="源码及 AGPL 许可">Linema</a> · 仅供个人观看有权使用的内容</footer>
 <nav id="dock" aria-label="快捷操作"><button data-go="首页" data-icon="home">首页</button><button data-go="saved" data-icon="heart">收藏</button><button data-go="history" data-icon="history">历史</button></nav>
 <dialog id="screen" aria-labelledby="now"><div class="dialogTitle"><button data-close data-icon="back" aria-label="退出播放"></button><h2 id="now"></h2><button id="star" data-icon="heart" aria-label="收藏"></button><button id="share" data-icon="share" aria-label="分享片名"></button></div>
 <div id="viewer" role="region" aria-label="视频播放器">
@@ -87,14 +105,6 @@
 <div class="bar"><h3 id="epName">选集</h3><button id="download" class="link" hidden>下载 MP4</button><button id="nextEp" class="link">下一集</button></div>
 <div id="eps"></div><p id="meta"></p><p class="note">视频来自第三方，请勿点击片中广告。仅下载和观看已获授权的内容。</p></div>
 </dialog>
-<dialog id="preferences"><div class="dialogTitle"><h2>我的 Linema</h2><button data-close data-icon="close" aria-label="关闭"></button></div><div class="pad">
-<h3>添加到主屏幕</h3><p>iPhone 用 Safari 打开本站，轻点「共享」→「添加到主屏幕」，打开「作为网页 App 打开」。安卓可在浏览器菜单中选择「安装应用」或「添加到主屏幕」。</p>
-<button class="soft" id="shareHome" data-icon="share">分享网址</button>
-<h3>播放设置</h3><label><input type="checkbox" id="auto"> 自动播放下一集</label><label><input type="checkbox" id="remember"> 在本机保留观看进度</label>
-<h3>数据来源</h3><p>搜索词和片名会经上游项目的第三方转发服务发送至所选接口。封面与视频由浏览器直接请求，对方可获得网络地址。可关闭全部来源以停止新查询。</p>
-<div id="providers"></div><h3>关于</h3><p>Linema 是 TVBox Web 的独立改编版。本站公开可访问，不提供影视文件。第三方结果可能失效或包含广告，请核实内容授权。收藏和观看进度仅保存在当前浏览器，分享片名不会附带你的进度。</p>
-<a href="https://github.com/linfilm/lintv" target="_blank" rel="noopener">查看完整源码及 AGPL 许可</a>
-</div></dialog>
 <dialog id="confirm"><div class="pad"><h2 id="question"></h2><div class="row"><button class="soft" data-close>取消</button><button class="primary" id="yes">确定</button></div></div></dialog>
 <div id="toast" role="status" hidden></div>
 <noscript>请打开浏览器的 JavaScript 功能后重新访问。</noscript></body></html>

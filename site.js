@@ -4,7 +4,7 @@ const icons={
  trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
  play:'M6 4L20 12 6 20Z',plus:'M5 12H19M12 5V19',check:'M4 12l5 5L20 6',prev:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6',back:'M20 12H4m7-7-7 7 7 7',
  heart:'M12 21 4 13C-3 5 7 0 12 7 17 0 27 5 20 13Z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M16 16l6 6',
- history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2',menu:'M3 6h18M3 12h18M3 18h18',close:'M5 5l14 14M19 5L5 19',home:'M3 21V10L12 3l9 7v11h-6v-7H9v7Z',
+ history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2',close:'M5 5l14 14M19 5L5 19',home:'M3 21V10L12 3l9 7v11h-6v-7H9v7Z',
  refresh:'M20 10a8.2 8.2 0 0 0-15-3L3 10m0-6v6h6M4 14a8.2 8.2 0 0 0 15 3l2-3m0 6v-6h-6',
  share:'M12 15V3M7 8l5-5 5 5M6 11H3V21H21V11H18'
 };
@@ -31,7 +31,7 @@ const slides=[
  ['繁花','都市','九十年代的上海，黄河路上灯火正盛。','2023']
 ];
 let slide=0, timer;
-const categories=['首页','电视剧','电影','综艺','动漫'];
+const categories=['首页','电视剧','电影','综艺','动漫','短剧'];
 let tab='首页',kind=0,query='',pg=1,cards=[],pending,filmRequest,selected=null,route=0,episode=0,hls=null;
 let favorites=read('favorites',[]),recent=read('history',[]),enabled=read('feeds',feeds.map(()=>true));
 function summary(item){return {title:item.title,year:item.year||'',pic:item.pic||'',type:item.type||'',badge:item.badge||''}}
@@ -94,7 +94,10 @@ function poster(item,i){
     cover.append(img);
   }
   if(item.ep||item.badge)cover.append(el('b','',item.ep||item.badge));
-  card.append(cover,el('span','',item.title),el('small','',[item.year,item.type].filter(Boolean).join(' · ')));card.title=item.title;return card;
+  card.append(cover,el('span','',item.title));
+  if(item.info)catalog.caption(card,item);
+  else card.append(el('small','',[item.year,item.type].filter(Boolean).join(' · ')));
+  card.title=item.title;return card;
 }
 function historyCard(item,i){
   const row=el('div','history-entry');
@@ -128,6 +131,8 @@ function renderLocal(){
   $('grid').replaceChildren(...items.map(tab==='saved'?poster:historyCard));$('message').textContent=items.length?'':tab==='saved'?'还没有收藏，点播放页的爱心即可加入。':'还没有观看记录。';
   $('change').hidden=!items.length;
 }
+let autoNext=read('auto',true);
+const rememberProgress=read('remember',true);
 const available=()=>feeds.map((_,i)=>i).filter(i=>enabled[i]);
 function addTo(collection,it){
   const match=collection.find(x=>same(x,it));
@@ -164,7 +169,6 @@ function paintGrid(start=0){
   grid.append(...cards.slice(start).map((it,i)=>poster(it,start+i)));
   grid.setAttribute('aria-busy','false');
 }
-const titles=['国产热播','国产剧','电影','综艺','动漫'];
 function browse(append=false,force=false){
   pending?.abort();pending=new AbortController();const signal=pending.signal;
   const sources=available();
@@ -180,7 +184,7 @@ function browse(append=false,force=false){
     cards=[];paintGrid();
   }
   $('load').hidden=true;$('message').textContent='正在查询…';
-  if(!sources.length){$('message').textContent='请在右上角的设置里开启至少一个数据来源。';return}
+  if(!sources.length){$('message').textContent='此浏览器已停用所有片源。';return}
   if(!append)$('grid').setAttribute('aria-busy','true');
   // Stagger alternate sources, cancel remaining requests as soon as one succeeds.
   if(!query){
@@ -223,25 +227,23 @@ function navigate(where,text=''){
   pending?.abort();tab=where;query=text;pg=1;kind=Math.max(0,categories.indexOf(where)-1);
   const local=['history','saved'].includes(tab);
   $('spot').hidden=tab!=='首页';
-  $('heading').textContent=local?(tab==='saved'?'我的收藏':'观看历史'):where==='search'?(query?'“'+query+'” 的搜索结果':'搜索影视'):titles[categories.indexOf(tab)];
+  $('heading').textContent=local?(tab==='saved'?'我的收藏':'观看历史'):where==='search'?(query?'“'+query+'” 的搜索结果':'搜索影视'):'国产热播';
   $('query').value=text;$('load').hidden=true;$('load').textContent='加载更多';
   $('change').hidden=false;$('change').textContent=local?'清空':query?'重新搜索':'换一批';setIcon($('change'),local?'':'refresh');
-  $('filters').replaceChildren();
-  if(where==='电影')for(const [i,n] of ['剧情','动作','喜剧','爱情','科幻'].entries()){
-    const b=btn(n,()=>{Array.from($('filters').children).forEach(c=>c.classList.toggle('active',c===b));kind=i===0?1:i+3;pg=1;browse()},i?'chip':'chip active');$('filters').append(b)
-  }
+  catalog.close();
   for(const b of document.querySelectorAll('[data-go]'))b.classList.toggle('active',b.dataset.go===tab);
   for(const b of $('topics').children)b.classList.toggle('active',b.textContent===tab);
   renderRecent();window.scrollTo(0,0);
-  if(local)renderLocal();
+  if(categories.indexOf(where)>0)catalog.open();
+  else if(local)renderLocal();
   else if(where==='search'&&!text){$('grid').replaceChildren();$('message').textContent='在上方输入片名，搜索多个来源。';$('change').hidden=true;$('query').focus()}
   else browse();
 }
 for(const t of categories)$('topics').append(btn(t,()=>navigate(t)));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>navigate(b.dataset.go));
-$('finder').onsubmit=e=>{e.preventDefault();const q=$('query').value.trim();if(q){$('query').blur();navigate('search',q)}else $('query').focus()};
-$('load').onclick=()=>{const next=$('load').textContent!=='重试';if(next)pg++;$('load').textContent='加载更多';browse(next)};
+$('load').onclick=()=>{if(catalog.active)return catalog.more();const next=$('load').textContent!=='重试';if(next)pg++;$('load').textContent='加载更多';browse(next)};
 $('change').onclick=()=>{
+  if(catalog.active)return catalog.reset();
   if(['saved','history'].includes(tab)){
     $('question').textContent='确定清空'+$('heading').textContent+'？';
     $('yes').textContent='清空';
@@ -267,7 +269,7 @@ function matchingEpisode(eps,ep,index){
   return eps.length===1&&index===0?0:-1;
 }
 function track(){
-  if(!tracking||!selected||!$('remember').checked||!Number.isFinite(video.currentTime))return;
+  if(!tracking||!selected||!rememberProgress||!Number.isFinite(video.currentTime))return;
   const line=selected.routes[route],ep=line?.eps[episode];if(!ep)return;
   recent=recent.filter(x=>!same(x,selected));
   recent.unshift({...summary(selected),ep:ep.name,num:episode,time:video.ended?0:Math.floor(video.currentTime),src:line.index});
@@ -358,7 +360,7 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   if(video.requestVideoFrameCallback)frameId=video.requestVideoFrameCallback(shownFrame);
   video.onpause=track;
   video.ontimeupdate=()=>{if(Date.now()-started>5000){track();started=Date.now()}};
-  video.onended=()=>{track();if(window.playerUI?.end())return;if($('auto').checked&&!$('nextEp').disabled)play(route,episode+1)};
+  video.onended=()=>{track();if(window.playerUI?.end())return;if(autoNext&&!$('nextEp').disabled)play(route,episode+1)};
   function start(){
     if(window.playerUI?.hold()){clearTimeout(failureTimer);$('status').textContent='定时已结束，点播放继续。';return}
     video.play().catch(e=>{if(e.name==='NotAllowedError'&&seq===playID){clearTimeout(failureTimer);$('status').textContent='轻点视频中的播放键开始观看。'}})
@@ -427,17 +429,7 @@ async function share(title){
     else{await navigator.clipboard.writeText(url.href);if(screenBox.open)$('status').textContent='已复制分享链接';else window.alert('已复制网址')}
   }catch(e){if(e.name!=='AbortError')window.prompt('复制网址',url.href)}
 }
-$('share').onclick=()=>share(selected.title);$('shareHome').onclick=()=>share();
-$('auto').checked=read('auto',true);$('remember').checked=read('remember',true);
-for(const k of ['auto','remember'])$(k).onchange=()=>save(k,$(k).checked);
-let dirty=false;
-feeds.forEach(([name],i)=>{
-  const label=el('label'),box=el('input');box.type='checkbox';box.checked=!!enabled[i];
-  box.onchange=()=>{pending?.abort();enabled[i]=box.checked;save('feeds',enabled);dirty=true};
-  label.append(box,document.createTextNode(' '+name));$('providers').append(label);
-});
-$('more').onclick=()=>$('preferences').showModal();
-$('preferences').onclose=()=>{if(dirty){dirty=false;resultsCache.clear();try{sessionStorage.removeItem(firstPageKey)}catch{}navigate(tab,query)}};
+$('share').onclick=()=>share(selected.title);
 const shared=new URLSearchParams(location.search).get('title')?.slice(0,256);
 if(shared)navigate('search',shared);else navigate('首页');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('离线界面暂时不可用，仍可在线观看'));

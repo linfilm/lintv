@@ -541,14 +541,14 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   startingAt=begin;
   route=line;episode=Math.min(n,selected.routes[route].eps.length-1);
   const ep=selected.routes[route].eps[episode];
-  const id=selected.routes[route].index,requested=performance.now();
+  const id=selected.routes[route].index;
   const network=navigator.connection,slow=/2g|3g/.test(network?.effectiveType);
   const limited=slow||network?.saveData||network?.type==='cellular';
   tried.add(selected.routes[route].index);
   drawLines();drawEpisodes();screenBox.scrollTop=0;
   $('status').textContent=(tried.size>1?'自动换线 · ':'正在加载 · ')+feeds[selected.routes[route].index][0]+' '+ep.name+'…';
   $('download').hidden=!/\.mp4([?#]|$)/i.test(ep.url);
-  let failed=false,shown=false,pausedByUser=false,startedLoad=false,lastByte=0;
+  let failed=false,shown=false,pausedByUser=false,requested=0,lastByte=0;
   let lastPosition=seek,stallStart=0;
   $('meta').textContent=[selected.year,selected.type].filter(Boolean).join(' · ');
   function shownFrame(){
@@ -620,7 +620,7 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   }
   function watchStartup(){
     if(seq!==playID||shown||failed||tracking||pausedByUser)return;
-    if(!startedLoad||!canRecover()){
+    if(!canRecover()){
       failureTimer=setTimeout(watchStartup,1500);return;
     }
     const receiving=lastByte&&performance.now()-lastByte<1500;
@@ -632,7 +632,11 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     tryNext=()=>!shown&&!tracking&&retry();
     failureTimer=setTimeout(()=>{if(canRecover()&&!shown&&!tracking)fail()},8000);
   }
-  failureTimer=setTimeout(watchStartup,slow?6500:3800);
+  // The viewer's timer includes decoder setup. A source's score and timeout must not.
+  function beginRequest(){
+    requested=performance.now();
+    failureTimer=setTimeout(watchStartup,slow?6500:3800);
+  }
   video.onerror=fail;
   video.onloadedmetadata=()=>{
     if(seq!==playID)return;
@@ -667,11 +671,11 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     video.play().catch(e=>{if(e.name==='NotAllowedError'&&seq===playID){pausedByUser=true;clearTimeout(failureTimer);$('status').textContent='轻点视频中的播放键开始观看。'}})
   }
   if(!/\.m3u8([?#]|$)/i.test(ep.url)||preferNative){
-    startedLoad=true;video.src=ep.url;start();
+    beginRequest();video.src=ep.url;start();
   }else try{
     await loadHls();if(seq!==playID)return;
     if(!window.Hls?.isSupported()){
-      if(video.canPlayType('application/vnd.apple.mpegurl')){startedLoad=true;video.src=ep.url;start();return}
+      if(video.canPlayType('application/vnd.apple.mpegurl')){beginRequest();video.src=ep.url;start();return}
       return fail();
     }
     const resume=recent.find(x=>same(x,selected)&&x.num===episode);
@@ -693,7 +697,7 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     });
     hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal||(!shown&&[403,404,410].includes(d.response?.code)))fail()});
     hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(seq===playID)start()});
-    startedLoad=true;hls.loadSource(ep.url);hls.attachMedia(video);
+    beginRequest();hls.loadSource(ep.url);hls.attachMedia(video);
   }catch{fail()}
 }
 function openFilm(item){

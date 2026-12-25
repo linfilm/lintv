@@ -118,6 +118,14 @@ function bufferedEnd(t){
 function updateBuffer(){
   const total=duration(),end=total?bufferedEnd(video.currentTime):0;
   range.style.setProperty('--buf',end?Math.min(100,100*end/total)+'%':'0%');
+  if(menu==='more')updateStreamInfo();
+}
+function updateStreamInfo(){
+  const info=$('streamInfo'),id=selected?.routes[route]?.index;
+  if(!info||id===undefined||!playbackStats)return;
+  const ahead=Math.floor(Math.max(0,bufferedEnd(video.currentTime)-video.currentTime));
+  const text=feeds[id][0]+' · 已缓冲 '+ahead+' 秒 · 本次卡顿 '+playbackStats.stalls+' 次';
+  if(info.textContent!==text)info.textContent=text;
 }
 function preview(t){
   const delta=Math.round(t-video.currentTime);
@@ -211,6 +219,7 @@ function renderPanel(){
     };
     items.append(f);
   }else if(menu==='more'){
+    const info=el('p','span');info.id='streamInfo';items.append(info);updateStreamInfo();
     for(const [mode,label] of [['contain','适应画面'],['cover','铺满裁切'],['fill','拉伸填满']])
       items.append(choice(label,()=>{fit=mode;video.style.objectFit=mode;closePanel();hint(label)},mode===fit));
     items.append(choice(autoNext?'连播已开':'连播已关',()=>{autoNext=!autoNext;save('auto',autoNext);renderPanel()},autoNext));
@@ -435,6 +444,7 @@ document.addEventListener('keydown',e=>{
   if(act){e.preventDefault();act();reveal()}
 });
 window.playerUI={
+  updateStreamInfo,
   get rate(){return speed},
   set rate(value){if(speeds.includes(value)){speed=value;save('speed',speed);applyRate()}},
   update,

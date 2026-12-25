@@ -409,6 +409,7 @@ function recordLine(id,event,ms=0){
   }else if(event==='fail'){
     stat.failures=Math.min(5,(stat.failures||0)+1);stat.failedAt=now;
   }else if(event==='stall')stat.stalledAt=now;
+  else if(event==='unstable')stat.unstableAt=now;
   else if(event==='ad')stat.adAt=now;
   else if(event==='flag')stat.flaggedAt=now;
   else if(event==='unflag')delete stat.flaggedAt;
@@ -421,7 +422,7 @@ function routeScore({index}){
   const startup=measured?Math.min(stat.ms,12000):1400+rank*220;
   return startup+(backupLines.has(index)&&!measured?15000:0)
     +(stat.adAt>now-7*day||stat.flaggedAt>now-7*day?40000:0)
-    +(stat.stalledAt>now-1800000?2500:0)
+    +(stat.unstableAt>now-1800000?16000:stat.stalledAt>now-1800000?2500:0)
     +(stat.failedAt>now-day?(stat.failures||0)*4000:0)
     +(stat.failedAt>now-120000&&stat.failedAt>(stat.at||0)?60000:0);
 }
@@ -465,10 +466,11 @@ function track(){
 }
 function stop(){
   track();tracking=false;playID++;clearTimeout(failureTimer);clearTimeout(buffering);
+  playbackStats=null;
   tryNext=null;
   if(frameId!==null){video.cancelVideoFrameCallback(frameId);frameId=null}
   video.onloadedmetadata=video.onplaying=video.onerror=video.ontimeupdate=video.onpause=video.onended=null;
-  video.onwaiting=video.onseeking=video.onseeked=video.onplay=null;
+  video.onwaiting=video.onstalled=video.onseeking=video.onseeked=video.onplay=null;
   hls?.destroy();hls=null;video.pause();video.removeAttribute('src');video.load();
 }
 function drawLines(){
@@ -620,8 +622,11 @@ function rollingBuffer(engine,network){
   tune();
   return tune;
 }
-async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
+let playbackStats;
+async function play(line,n,seek=0,session={tried:new Set(),urls:new Set(),stalls:0,lastSwitch:-Infinity},begin=performance.now()){
   stop();const seq=playID;
+  playbackStats=session;
+  const {tried,urls}=session;
   window.playerUI?.resetMedia();
   startingAt=begin;
   route=line;episode=Math.min(n,selected.routes[route].eps.length-1);
@@ -630,11 +635,13 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   const network=navigator.connection,slow=/2g|3g/.test(network?.effectiveType);
   let tuneBuffer;
   tried.add(selected.routes[route].index);
+  urls.add(ep.url);
   drawLines();drawEpisodes();screenBox.scrollTop=0;
   $('status').textContent=(tried.size>1?'自动换线 · ':'正在加载 · ')+feeds[selected.routes[route].index][0]+' '+ep.name+'…';
   $('download').hidden=!/\.mp4([?#]|$)/i.test(ep.url);
   let failed=false,shown=false,pausedByUser=false,requested=0,lastByte=0;
   let lastPosition=seek,stallStart=0;
+  let recentStalls=[],seekedAt=-Infinity,capUntil=0;
   $('meta').textContent=[selected.year,selected.type].filter(Boolean).join(' · ');
   function shownFrame(){
     if(seq!==playID||shown)return;
@@ -652,26 +659,32 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     return seq===playID&&screenBox.open&&!pausedByUser&&!video.ended&&playerInView()&&
       navigator.onLine!==false&&!window.playerUI?.hold();
   }
-  function retry(){
+  function retry(early=false){
     if(!canRecover())return false;
     const position=tracking?(video.currentTime||lastPosition):seek;
     const fresh=selected.routes[route].fresh;
-    if(fresh){
+    if(fresh&&!early){
       const match=matchingEpisode(fresh.eps,ep,episode);
-      if(match>=0&&fresh.eps[match].url!==ep.url){
+      if(match>=0&&!urls.has(fresh.eps[match].url)){
         selected.routes[route]=fresh;
-        play(route,match,position,tried,tracking?performance.now():begin);
+        play(route,match,position,session,tracking?performance.now():begin);
         return true;
       }
     }
     const candidate=selected.routes.filter(l=>{
-      if(!enabled[l.index]||tried.has(l.index))return false;
+      if(!enabled[l.index]||tried.has(l.index)||l.unavailable)return false;
+      if(early){
+        const stats=quality[feeds[l.index][1]],now=Date.now();
+        if(stats&&(stats.unstableAt>now-1800000||stats.flaggedAt>now-7*day||
+          stats.adAt>now-7*day||stats.failedAt>now-120000))return false;
+      }
       const match=matchingEpisode(l.eps,ep,episode);
-      return match>=0&&l.eps[match].url!==ep.url;
+      return match>=0&&!urls.has(l.eps[match].url);
     })
       .sort((a,b)=>routeScore(a)-routeScore(b))[0];
     if(!candidate)return false;
-    play(selected.routes.indexOf(candidate),matchingEpisode(candidate.eps,ep,episode),position,tried,tracking?performance.now():begin);
+    if(tracking)session.lastSwitch=performance.now();
+    play(selected.routes.indexOf(candidate),matchingEpisode(candidate.eps,ep,episode),position,session,tracking?performance.now():begin);
     return true;
   }
   function clearWait(){
@@ -681,25 +694,57 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     if(!tracking||video.paused||video.seeking||video.ended||failed||stallStart||video.readyState>=3)return;
     const at=video.currentTime;
     stallStart=performance.now();
+    const afterSeek=stallStart-seekedAt<900;
+    let counted=false,marked=false,penalized=false,adjusted=false;
+    const limit=slow?7500:5000;
+    const stillWaiting=()=>!video.paused&&!video.seeking&&video.readyState<3&&Math.abs(video.currentTime-at)<.2;
     function check(){
       if(seq!==playID||!stallStart)return;
-      if(video.paused||video.seeking||video.readyState>=3||Math.abs(video.currentTime-at)>.2){
-        clearWait();return;
-      }
+      if(!stillWaiting()){clearWait();return}
       if(!canRecover()){
-        stallStart=performance.now();buffering=setTimeout(check,1500);return;
+        if(seq===playID&&!video.paused){stallStart=performance.now();buffering=setTimeout(check,1500)}
+        return;
       }
-      const elapsed=performance.now()-stallStart;
-      if(elapsed<2400){buffering=setTimeout(check,2500);return}
-      const limit=slow?7500:5000;
-      if(elapsed<limit){recordLine(id,'stall');buffering=setTimeout(check,limit-elapsed+10);return}
+      const now=performance.now(),elapsed=now-stallStart;
+      if(elapsed<150){buffering=setTimeout(check,160-elapsed);return}
+      if(!counted&&!afterSeek){
+        counted=true;session.stalls++;window.playerUI?.updateStreamInfo?.();
+        recentStalls=recentStalls.filter(s=>now-s.at<60000);
+        recentStalls.push({at:stallStart,duration:0});
+      }
+      if(counted&&!adjusted&&(elapsed>=600||recentStalls.length>=2)){
+        adjusted=true;
+        // Leave automatic quality selection on, but avoid immediately jumping back up.
+        if(hls?.autoLevelEnabled&&hls.levels.length>1){
+          const level=hls.currentLevel>=0?hls.currentLevel:hls.loadLevel;
+          if(level>hls.minAutoLevel&&hls.maxAutoLevel>=level){
+            hls.autoLevelCapping=level-1;
+            hls.nextAutoLevel=hls.maxAutoLevel;
+            capUntil=now+45000;
+          }
+        }
+      }
+      if(counted)recentStalls[recentStalls.length-1].duration=elapsed;
+      const lost=recentStalls.reduce((sum,s)=>sum+s.duration,0);
+      const frequent=counted&&((recentStalls.length>=4&&lost>=750)||
+        (recentStalls.length>=3&&lost>=1400)||
+        (recentStalls.length>=2&&elapsed>=500&&lost>=2000));
+      if(frequent&&!marked){
+        marked=true;recordLine(id,'unstable');
+        if(now-session.lastSwitch>=30000){
+          if(retry(true))return;
+          tryNext=()=>stillWaiting()&&retry(true);
+        }
+      }
+      if(elapsed>=2500&&!penalized&&!marked){penalized=true;recordLine(id,'stall')}
+      if(elapsed<limit){buffering=setTimeout(check,Math.min(limit-elapsed+10,500));return}
       // A route arriving after this deadline may still rescue a stalled episode.
       if(!retry()){
         $('status').textContent='缓冲较慢，暂无可切换的同集线路。';
-        tryNext=()=>video.readyState<3&&!video.paused&&!video.seeking&&Math.abs(video.currentTime-at)<.2&&retry();
+        tryNext=()=>stillWaiting()&&retry();
       }
     }
-    buffering=setTimeout(check,2500);
+    buffering=setTimeout(check,160);
   }
   function fail(){
     if(seq!==playID||failed)return;
@@ -742,15 +787,17 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   };
   video.onplaying=()=>{
     const opening=!tracking;
+    const previous=recentStalls[recentStalls.length-1];
+    if(previous&&previous.at===stallStart)previous.duration=performance.now()-stallStart;
     failed=false;clearTimeout(failureTimer);clearWait();$('status').textContent='';tracking=true;started=Date.now();track();
     if(opening)rememberLine(selected.routes[route]);
     tuneBuffer?.();
     if(!video.requestVideoFrameCallback)shownFrame()
   };
   if(video.requestVideoFrameCallback)frameId=video.requestVideoFrameCallback(shownFrame);
-  video.onwaiting=watchBuffer;
-  video.onseeking=clearWait;
-  video.onseeked=watchBuffer;
+  video.onwaiting=video.onstalled=watchBuffer;
+  video.onseeking=()=>{clearWait();recentStalls=[]};
+  video.onseeked=()=>{seekedAt=performance.now();watchBuffer()};
   video.onpause=()=>{
     if(!video.error){pausedByUser=true;clearWait();clearTimeout(failureTimer)}
     tuneBuffer?.();
@@ -762,6 +809,9 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
   };
   video.ontimeupdate=()=>{
     if(tracking&&video.currentTime>0)lastPosition=video.currentTime;
+    if(capUntil&&performance.now()>=capUntil&&hls&&hls.mainForwardBufferInfo?.len>=10){
+      hls.autoLevelCapping=-1;capUntil=0;
+    }
     if(Date.now()-started>5000){track();started=Date.now()}
   };
   video.onended=()=>{track();if(window.playerUI?.end())return;if(autoNext&&!$('nextEp').disabled)play(route,episode+1)};
@@ -785,6 +835,18 @@ async function play(line,n,seek=0,tried=new Set(),begin=performance.now()){
     const policy=Hls.DefaultConfig.fragLoadPolicy.default;
     hls=new Hls({
       startPosition,enableWorker:true,startFragPrefetch:true,
+      abrBandWidthFactor:.8,abrBandWidthUpFactor:.65,maxStarvationDelay:1.5,
+      fLoader:class extends Hls.DefaultConfig.loader{
+        load(context,config,callbacks){
+          // Retry one silent segment before the old 10 s deadline. Keep the
+          // library's full timeout for retries and downloads already in progress.
+          if(!this.stats.retry&&context.frag?.sn!=='initSegment'&&
+             (hls?.mainForwardBufferInfo?.len||0)<10*video.playbackRate){
+            config.loadPolicy={...config.loadPolicy,maxTimeToFirstByteMs:slow?6000:4200};
+          }
+          super.load(context,config,callbacks);
+        }
+      },
       maxBufferLength:15,maxMaxBufferLength:120,backBufferLength:30,
       fragLoadPolicy:{default:{...policy,
         errorRetry:{...policy.errorRetry,retryDelayMs:250,maxRetryDelayMs:4000}
@@ -835,7 +897,7 @@ function openFilm(item){
     selected.routes.sort((a,b)=>priority.indexOf(a.index)-priority.indexOf(b.index));
     keepRoutes(selected);
     const best=selected.routes.find(playable);
-    play(selected.routes.indexOf(best),match(best),last?.time||0,new Set(),openAt);
+    play(selected.routes.indexOf(best),match(best),last?.time||0,undefined,openAt);
   };
   const consider=()=>{
     if(launched)return;

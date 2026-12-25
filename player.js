@@ -239,7 +239,7 @@ function renderPanel(){
       closePanel();try{video.webkitEnterFullscreen()}catch{hint('请在开始播放后再试')}
     }));
     if(typeof video.webkitShowPlaybackTargetPicker==='function')items.append(btn('隔空播放',()=>{closePanel();video.webkitShowPlaybackTargetPicker()}));
-    items.append(el('p','span','左右滑动调进度，双击两侧跳转 10 秒，长按临时加速。左侧上下滑调画面亮度，右侧调音量。iPhone 音量请用侧键。'));
+    items.append(el('p','span','双击画面暂停或继续播放，左右滑动调进度，长按临时加速。左侧上下滑调画面亮度，右侧调音量。iPhone 音量请用侧键。'));
   }else if(menu==='episodes'){
     const routes=el('div','span playerOptions routeStrip');
     selected?.routes.forEach((l,i)=>routes.append(choice(feeds[l.index][0],()=>{
@@ -342,22 +342,31 @@ function up(e,cancel=false){
   if(g.axis){
     if(g.target!=null)seek(g.target);return;
   }
-  const zone=g.fraction<.33?-1:g.fraction>.67?1:0;
-  if(lastTap&&performance.now()-lastTap.time<310&&lastTap.zone===zone){
-    clearTimeout(tapTimer);lastTap=null;
-    if(zone)seek(video.currentTime+zone*10);
-    else toggle();
+  tap(e,e.pointerType==='mouse');
+}
+function tap(e,immediate){
+  const now=performance.now(),x=e.clientX,y=e.clientY;
+  const delay=e.pointerType==='mouse'?450:320;
+  clearTimeout(tapTimer);
+  if(lastTap&&now-lastTap.time<delay&&Math.hypot(x-lastTap.x,y-lastTap.y)<48){
+    // A mouse click or the central play button already acted on the first tap.
+    const handled=lastTap.immediate;
+    lastTap=null;
+    if(!handled)toggle();
     return;
   }
-  if(e.pointerType==='mouse'){toggle();return}
-  clearTimeout(tapTimer);lastTap={zone,time:performance.now()};
-  tapTimer=setTimeout(()=>{lastTap=null;if(screenBox.open&&!menu&&!locked)controls()},285);
+  lastTap={x,y,time:now,immediate};
+  if(immediate)toggle();
+  tapTimer=setTimeout(()=>{
+    lastTap=null;
+    if(!immediate&&screenBox.open&&!menu&&!locked)controls();
+  },delay);
 }
 surface.onpointerdown=down;surface.onpointermove=move;
 surface.onpointerup=e=>up(e);surface.onpointercancel=e=>up(e,true);
 surface.onlostpointercapture=e=>{if(gesture)up(e,true)};
 surface.oncontextmenu=e=>e.preventDefault();
-$('togglePlay').onclick=toggle;
+$('togglePlay').onclick=e=>e.detail?tap(e,true):toggle();
 $('rewind').onclick=()=>seek(video.currentTime-10);$('forward').onclick=()=>seek(video.currentTime+10);
 $('fullMode').onclick=$('collapse').onclick=full;
 $('goPrev').onclick=()=>changeEp(episode-1);$('goNext').onclick=()=>changeEp(episode+1);

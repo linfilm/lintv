@@ -1,5 +1,5 @@
 // Cache only public, same-origin application files. No searches, images from providers or streams.
-const version='lintv-shell-v22';
+const version='lintv-shell-v23';
 const decoder=new URL('vendor/hls.light.min.js',self.registration.scope).href;
 // Carry only an identical decoder across shell updates. A miss loads normally on demand.
 async function keepDecoder(cache){

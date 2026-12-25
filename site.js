@@ -833,6 +833,7 @@ async function play(line,n,seek=0,session={tried:new Set(),urls:new Set(),stalls
     const resume=recent.find(x=>same(x,selected)&&matchingEpisode(selected.routes[route].eps,{name:x.ep},x.num)===episode);
     const startPosition=seek>0&&(!resume?.duration||seek+5<resume.duration)?seek:-1;
     const policy=Hls.DefaultConfig.fragLoadPolicy.default;
+    const lastFragment=new Map();
     hls=new Hls({
       startPosition,enableWorker:true,startFragPrefetch:true,
       abrBandWidthFactor:.8,abrBandWidthUpFactor:.65,maxStarvationDelay:1.5,
@@ -840,7 +841,10 @@ async function play(line,n,seek=0,session={tried:new Set(),urls:new Set(),stalls
         load(context,config,callbacks){
           // Retry one silent segment before the old 10 s deadline. Keep the
           // library's full timeout for retries and downloads already in progress.
-          if(!this.stats.retry&&context.frag?.sn!=='initSegment'&&
+          const type=context.frag?.type,key=[context.url,context.rangeStart,context.rangeEnd].join('|');
+          const repeated=lastFragment.get(type)===key;
+          lastFragment.set(type,key);
+          if(!repeated&&context.frag?.sn!=='initSegment'&&
              (hls?.mainForwardBufferInfo?.len||0)<10*video.playbackRate){
             config.loadPolicy={...config.loadPolicy,maxTimeToFirstByteMs:slow?6000:4200};
           }

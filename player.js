@@ -259,11 +259,25 @@ function openPanel(key){
 }
 function dim(f){brightness=clamp(f,.25,1.4);view.style.setProperty('--brightness',brightness);hint('画面亮度 '+Math.round(brightness*100)+'%',700)}
 let nativeMode=false;
+const touchScreen=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
+function syncLandscape(){
+  const portrait=touchScreen&&innerHeight>innerWidth;
+  const sideways=wide()&&portrait;
+  if(view.classList.contains('sideways')!==sideways){
+    restore();clearTimeout(tapTimer);lastTap=null;
+    $('feedback').hidden=true;
+    view.classList.toggle('sideways',sideways);
+  }
+  const label=wide()?'退出全屏':portrait?'横屏':'全屏';
+  if($('fullMode').textContent!==label)icon('fullMode',wide()?'shrink':'full',label);
+}
+window.addEventListener('resize',syncLandscape);
+syncLandscape();
 function layout(expand){
   $('feedback').hidden=true;
   if(locked)setLocked(false);closePanel();
   screenBox.classList.toggle('cinema',expand);view.classList.toggle('wide',expand);
-  icon('fullMode',expand?'shrink':'full',expand?'退出全屏':'全屏');
+  syncLandscape();
   if(!expand&&orientationLocked){try{screen.orientation.unlock()}catch{}orientationLocked=false}
   screenBox.scrollTop=0;reveal();
 }
@@ -278,11 +292,11 @@ async function full(){
     if(view.requestFullscreen&&document.fullscreenEnabled)await view.requestFullscreen();
     else if(view.webkitRequestFullscreen&&document.webkitFullscreenEnabled)view.webkitRequestFullscreen();
     else throw Error();
-    if(wide()&&screen.orientation?.lock&&matchMedia('(pointer:coarse)').matches)try{
+    if(wide()&&screen.orientation?.lock&&touchScreen)try{
       await screen.orientation.lock('landscape');orientationLocked=true;
       if(!wide()){screen.orientation.unlock();orientationLocked=false}
     }catch{}
-  }catch{if(wide())hint('网页全屏 · 横放手机可放大画面',1850)}
+  }catch{ /* The in-page landscape layout is already active. */ }
 }
 function fullChange(){
   const elem=document.fullscreenElement||document.webkitFullscreenElement;
@@ -308,7 +322,10 @@ function down(e){
   clearTimeout(hideTimer);
   surface.setPointerCapture(e.pointerId);
   const bounds=surface.getBoundingClientRect();
-  gesture={x:e.clientX,y:e.clientY,fraction:(e.clientX-bounds.left)/bounds.width,width:bounds.width,height:bounds.height,at:video.currentTime||0,v:video.volume,b:brightness,axis:'',pointer:e.pointerId};
+  const rotated=view.classList.contains('sideways');
+  const width=rotated?bounds.height:bounds.width,height=rotated?bounds.width:bounds.height;
+  const fraction=(rotated?e.clientY-bounds.top:e.clientX-bounds.left)/width;
+  gesture={x:e.clientX,y:e.clientY,rotated,fraction,width,height,at:video.currentTime||0,v:video.volume,b:brightness,axis:'',pointer:e.pointerId};
   holdTimer=setTimeout(()=>{
     if(gesture&&!gesture.axis&&!video.paused&&!locked){
       gesture.boost=true;video.playbackRate=speed>=2?3:2;
@@ -320,7 +337,8 @@ function move(e){
   if(!gesture){if(e.pointerType==='mouse'&&locked)showUnlock();return}
   const g=gesture;
   if(g.pointer!==e.pointerId||g.boost)return;
-  const x=e.clientX-g.x,y=g.y-e.clientY;
+  const x=g.rotated?e.clientY-g.y:e.clientX-g.x;
+  const y=g.rotated?e.clientX-g.x:g.y-e.clientY;
   if(!g.axis){
     if(Math.max(Math.abs(x),Math.abs(y))<9)return;
     clearTimeout(holdTimer);clearTimeout(tapTimer);lastTap=null;

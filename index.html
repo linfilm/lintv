@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="1.7.8">
+<meta name="version" content="1.7.9">
 <link rel="preload" href="./icons/joy-of-life-2.webp" as="image" fetchpriority="high">
 <link rel="preconnect" href="https://4ketf1jgc1nbd.doubaoapps.com" crossorigin>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -148,6 +148,7 @@ dialog{border:1px solid #fff1;background:#15181e;color:#fff;padding:0;max-width:
 </dialog>
 <dialog id="screen" aria-labelledby="now"><div class="dialogTitle"><button data-close data-icon="back" aria-label="退出播放"></button><h2 id="now"></h2><button id="star" data-icon="heart" aria-label="收藏"></button><button id="share" data-icon="share" aria-label="分享片名"></button></div>
 <div id="viewer" role="region" aria-label="视频播放器">
+<div id="playerFrame">
 <div id="stage">
 <video id="film" controls playsinline preload="metadata" aria-label="剧集画面"></video>
 <div id="touchPad" aria-hidden="true"></div>
@@ -185,6 +186,7 @@ dialog{border:1px solid #fff1;background:#15181e;color:#fff;padding:0;max-width:
   <div class="panelHead"><strong id="panelTitle"></strong><button aria-label="关闭播放选项" id="panelClose"></button></div>
   <div id="panelItems"></div>
 </section>
+</div>
 </div>
 <div class="pad"><div id="status" role="status"></div><div id="lines" class="row"></div>
 <div class="bar"><h3 id="epName">选集</h3><button id="download" class="link" hidden>下载 MP4</button><button id="nextEp" class="link">下一集</button></div>

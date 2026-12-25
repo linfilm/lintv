@@ -1,0 +1,25 @@
+name: Linema feed checks
+on:
+  schedule:
+    - cron: '17 0 * * *'
+    - cron: '17 6,12,18 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['feed.js', 'scripts/check-feeds.cjs', '.github/workflows/feed-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check approved catalogues
+        if: github.event.schedule == '17 6,12,18 * * *'
+        run: node scripts/check-feeds.cjs
+      - name: Check catalogues and review upstream candidates
+        if: github.event.schedule != '17 6,12,18 * * *'
+        run: node scripts/check-feeds.cjs --daily

@@ -27,11 +27,17 @@ function read(k,d){try{return JSON.parse(localStorage.getItem('lintv:'+k))??d}ca
 function save(k,d){try{localStorage.setItem('lintv:'+k,JSON.stringify(d))}catch{notice('本机存储不可用，本次更改仅在当前页面生效')}}
 let noticeTimer;
 function notice(t){$('toast').textContent=t; $('toast').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('toast').hidden=true,2400)}
+const heroImages=$('spot').querySelectorAll('.art img');
 const slides=[
- ['庆余年 第二季','古装','范闲归来，京城再起风云。','2024'],
- ['琅琊榜','古装','一卷琅琊榜，搅动金陵风云。','2015'],
- ['繁花','都市','九十年代的上海，黄河路上灯火正盛。','2023']
-];
+  {title:'庆余年 第二季',year:'2024',genre:'古装',count:36,desc:'范闲回京，接手春闱，查办科场舞弊案。'},
+  {title:'琅琊榜',year:'2015',genre:'古装',count:54,desc:'梅长苏重返金陵，辅佐靖王，重查赤焰旧案。'},
+  {title:'繁花',year:'2023',genre:'都市',count:30,desc:'九十年代的上海，阿宝在黄河路上闯出名堂。'}
+].map((item,i)=>({...item,type:'国产剧',image:heroImages[i]}));
+const picks=new Map(slides.map(item=>[titleKey(item),item]));
+function featured(item){
+  const pick=picks.get(titleKey(item));
+  return pick&&same(pick,item)?pick:null;
+}
 let slide=0, timer;
 const categories=Array.from($('topics').children,b=>b.textContent);
 let tab='首页',kind=0,query='',pg=1,cards=[],pending,filmRequest,selected=null,route=0,episode=0,hls=null;
@@ -59,7 +65,10 @@ function noteUpdates(list){
   if(changed)save('favorites',favorites);
   return changed;
 }
-function banner(){const [title,type,,year]=slides[slide];return {title,type,year,art:slide}}
+function banner(){
+  const {title,type,year,count}=slides[slide];
+  return {title,type,year,badge:'全'+count+'集',art:slide};
+}
 function updateFav(){
   const active=liked(banner());
   $('saveHero').classList.toggle('on',active);$('saveHero').setAttribute('aria-label',active?'取消收藏':'收藏推荐剧集');
@@ -73,19 +82,44 @@ function toggleFav(item){
   else favorites.unshift(summary(item));
   save('favorites',favorites);updateFav();if(tab==='saved')renderLocal();
 }
+let warmTimer;
+function manualSlides(){
+  const connection=navigator.connection;
+  return connection?.saveData||/2g|3g/.test(connection?.effectiveType)||matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function ensureArt(image,priority){
+  image.fetchPriority=priority;
+  if(!image.hasAttribute('src'))image.src=image.dataset.src;
+}
+function warmNext(){
+  clearTimeout(warmTimer);
+  if(manualSlides())return;
+  const current=slide;
+  warmTimer=setTimeout(()=>{
+    if(current!==slide||document.hidden||$('spot').hidden||document.querySelector('dialog[open]'))return;
+    const next=slides[(slide+1)%slides.length].image;
+    if(!next.hasAttribute('src'))ensureArt(next,'low');
+  },3200);
+}
+window.addEventListener('load',warmNext,{once:true});
 function goSlide(n){
   slide=(n+slides.length)%slides.length;
-  const [name,type,desc,year]=slides[slide];
-  $('spot').querySelector('.art').style.backgroundImage='url(./icons/scene'+slide+'.webp)';
-  $('edition').textContent='国剧精选　/　'+year+'　'+type;$('heroName').textContent=name;
+  const {title,genre,desc,year,count}=slides[slide];
+  ensureArt(slides[slide].image,'high');
+  slides.forEach(({image},i)=>image.hidden=i!==slide);
+  if(document.readyState==='complete')warmNext();
+  $('edition').textContent=year+'　'+genre+'　全 '+count+' 集';$('heroName').textContent=title;
   $('synopsis').textContent=desc;
-  Array.from($('dots').children).forEach((d,i)=>d.classList.toggle('active',i===slide));
+  Array.from($('dots').children).forEach((d,i)=>{
+    d.classList.toggle('active',i===slide);
+    d.setAttribute('aria-pressed',String(i===slide));
+  });
   updateFav();clearInterval(timer);
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches) timer=setInterval(()=>{
-    if(!document.hidden&&!document.querySelector('dialog[open]')&&!$('spot').matches(':hover,:focus-within')&&!$('spot').hidden)goSlide(slide+1);
+  if(!manualSlides())timer=setInterval(()=>{
+    if(!manualSlides()&&!document.hidden&&!document.querySelector('dialog[open]')&&!$('spot').matches(':hover,:focus-within')&&!$('spot').hidden)goSlide(slide+1);
   },9000);
 }
-slides.forEach(([t],i)=>{const d=btn('',()=>goSlide(i));d.setAttribute('aria-label',t);$('dots').append(d)});
+slides.forEach(({title},i)=>{const d=btn('',()=>goSlide(i));d.setAttribute('aria-label',title);$('dots').append(d)});
 $('prev').onclick=()=>goSlide(slide-1);$('next').onclick=()=>goSlide(slide+1);
 let startX;
 $('spot').ontouchstart=e=>startX=e.touches[0].clientX;
@@ -100,14 +134,15 @@ const covers='IntersectionObserver' in window?new IntersectionObserver(entries=>
 function poster(item,i){
   const card=btn('',()=>openFilm(item),'card');
   const cover=el('div','cover');
-  let art=slides.findIndex(s=>norm(s[0])===norm(item.title));
+  const art=featured(item);
   const color=['#634d47','#313c5e','#465944','#734142','#514767','#415967'][i%6];
-  cover.style.background='linear-gradient(175deg,'+color+'55,'+color+'),url(./icons/scene'+(art<0?i%3:art)+'.webp) 77% center / cover';
+  cover.style.background=art?'url("'+(art.image.dataset.src||art.image.src)+'") '+(art===slides[2]?'67%':'50%')+' center / cover':
+    'linear-gradient(175deg,'+color+'55,'+color+')';
   const fallback=el('strong');
   fallback.setAttribute('aria-hidden','true');
   if(item.title.length>12)setIcon(fallback,'play');
   else fallback.textContent=item.title;
-  cover.append(fallback);
+  if(!art)cover.append(fallback);
   if(httpsURL(item.pic)){
     const img=el('img');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();
     const eager=i<(innerWidth<=630?3:6);
@@ -622,7 +657,8 @@ function openFilm(item){
     let items;
     try{({list:items}=await apiList(id,item.title.replace(/\s+/g,''),0,1,signal))}catch{return}
     if(signal.aborted)return;
-    const evidence=items.find(x=>same(x,item)&&!x.type.includes('解说'));
+    const evidence=items.find(x=>same(x,item)&&!x.type.includes('解说')&&
+      (item.art===undefined||(x.year===item.year&&mediaGroup(x.type)==='series')));
     if(!evidence)return;
     selected.routes.push(evidence.routes[0]);
     keepRoutes(selected);

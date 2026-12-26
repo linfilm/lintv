@@ -68,7 +68,7 @@ function controls(){
 new MutationObserver(()=>{
   if(!wide()||!screenBox.open)return;
   const text=$('status').textContent;
-  if(text.startsWith('自动换线')||text.startsWith('这条线路')||text.startsWith('未找到')||text.startsWith('轻点')){
+  if(text.startsWith('自动换线')||text.startsWith('播放仍未恢复')||text.startsWith('这条线路')||text.startsWith('未找到')||text.startsWith('轻点')){
     ready();hint(text,2400);reveal();
   }
 }).observe($('status'),{childList:true});
@@ -320,24 +320,52 @@ function temporaryRate(rate){
   boostChangedAt=performance.now();
   video.playbackRate=rate;
 }
+function cancelBoost(){
+  const g=gesture;
+  if(!g?.boost||!g.fast)return;
+  // Do not retry a speed that has already stopped the clock during this press.
+  g.blocked=true;g.fast=false;
+  temporaryRate(speed);
+  hint('播放不畅 · 已恢复 '+speed+'×',0);
+}
+function displayedFrames(){
+  const q=video.getVideoPlaybackQuality?.();
+  return q?q.totalVideoFrames-q.droppedVideoFrames:0;
+}
 function adjustBoost(end){
   const g=gesture;
-  if(!g?.boost||video.paused||video.ended||video.seeking)return;
+  if(!g?.boost||g.blocked||video.paused||video.ended||video.seeking)return;
   const target=speed>=2?3:2;
   const ahead=end-video.currentTime;
   const complete=end>0&&duration()>0&&end>=duration()-.05;
   // Use different start/stop thresholds so segment arrivals don't flap the rate.
-  const reserve=target*(g.fast?1.2:2);
-  const unknown=!video.buffered.length&&video.readyState===4;
-  const fast=speed===target||((g.fast||video.readyState>=3)&&(complete||unknown||ahead>=reserve));
+  const reserve=target*(g.fast?1.5:preferNative?4:2.5);
+  const fast=speed===target||(video.readyState>=3&&(complete||ahead>=reserve));
   if(g.fast===fast)return;
   g.fast=fast;
+  if(fast){
+    g.clock=video.currentTime;g.frames=displayedFrames();
+    g.advancedAt=g.frameAt=performance.now();
+  }
   temporaryRate(fast?target:speed);
   hint(fast?'快进  '+target+'×':'缓冲较少 · 保持 '+speed+'×',0);
+}
+function checkBoost(){
+  const g=gesture;
+  if(!g?.boost||g.blocked)return;
+  // timeupdate/progress may both stop on a native decoder stall.
+  if(g.fast){
+    const now=performance.now(),frames=displayedFrames();
+    if(video.currentTime>g.clock+.04){g.clock=video.currentTime;g.advancedAt=now}
+    if(frames!==g.frames){g.frames=frames;g.frameAt=now}
+    if(now-g.advancedAt>=700||(frames>0&&now-g.frameAt>=1000))return cancelBoost();
+  }
+  adjustBoost(bufferedEnd(video.currentTime));
 }
 function restore(){
   clearTimeout(holdTimer);
   if(gesture?.boost){
+    clearInterval(gesture.monitor);
     temporaryRate(speed);
     $('feedback').hidden=true;
   }
@@ -356,6 +384,7 @@ function down(e){
     if(gesture&&!gesture.axis&&!video.paused&&!video.seeking&&!locked){
       gesture.boost=true;
       adjustBoost(bufferedEnd(video.currentTime));
+      gesture.monitor=setInterval(checkBoost,200);
     }
   },380);
 }
@@ -476,7 +505,7 @@ for(const event of ['loadedmetadata','playing','enterpictureinpicture','leavepic
 }
 syncPip();
 function waiting(){
-  if(gesture?.boost)adjustBoost(bufferedEnd(video.currentTime));
+  cancelBoost();
   clearTimeout(bufferTimer);
   bufferTimer=setTimeout(()=>{if(!video.paused&&screenBox.open&&!video.ended)$('buffering').hidden=false},500)
 }

@@ -110,6 +110,7 @@ async function apiList(index,query,kind,page,outer,filter=null){
       const year=String(it.vod_year||'').match(/(?:19|20)\d\d/)?.[0]||'';
       const pic=httpsURL(String(it.vod_pic||'').replace(/^http:/,'https:'));
       const item={title,year,pic,type,badge:String(it.vod_remarks||'').slice(0,16),routes:[{index,eps}]};
+      if(it.vod_lang==='国语'||it.vod_lang==='粤语')item.lang=it.vod_lang;
       if(filter)item.info=catalog.metadata(it,item);
       list.push(item);
     }

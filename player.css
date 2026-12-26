@@ -46,6 +46,9 @@
 #feedback,#buffering{display:flex;align-items:center;justify-content:center;position:absolute;z-index:3;pointer-events:none;left:50%;top:47%;transform:translate(-50%,-50%);font-size:15px;letter-spacing:.015em;max-width:88%;width:max-content;white-space:pre-line;text-align:center;border-radius:12px;background:#11161ee6;color:white;padding:10px 16px}
 #feedback:not([hidden])~#buffering{display:none}
 #buffering{font-size:12px;top:23%;padding:6px 12px;gap:8px}
+#viewer #buffering button{pointer-events:auto;background:#fff;color:#17191e;font-size:13px;min-height:36px;padding:0 12px}
+#buffering[data-action]{padding:4px 4px 4px 12px}
+#buffering.terminal:before{display:none}
 #buffering:before{content:"";border:2px solid #ffffff40;border-top-color:#fff;border-radius:50%;width:11px;height:11px;animation:spin .85s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #panelShade{position:absolute;inset:0;z-index:4;background:#0007}

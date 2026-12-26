@@ -69,7 +69,8 @@ new MutationObserver(()=>{
   if(!wide()||!screenBox.open)return;
   const text=$('status').textContent;
   if(text.startsWith('自动换线')||text.startsWith('播放仍未恢复')||text.startsWith('这条线路')||text.startsWith('未找到')||text.startsWith('轻点')){
-    ready();hint(text,2400);reveal();
+    if(!$('buffering').classList.contains('terminal')){ready();hint(text,2400)}
+    reveal();
   }
 }).observe($('status'),{childList:true});
 function setLocked(yes){
@@ -87,11 +88,11 @@ function toggle(){
   if(!video.paused){video.pause();return}
   sleeping=false;
   if(!video.currentSrc&&!video.getAttribute('src')){
-    if(activeList().length)play(route,episode);
+    if(activeList().length)play(route,episode,playbackStats?.resumeAt||0);
     else hint('正在查找线路');
     return;
   }
-  if(video.error&&activeList().length){play(route,episode,video.currentTime||0);return}
+  if(video.error&&activeList().length){play(route,episode,video.currentTime||playbackStats?.resumeAt||0);return}
   video.play().catch(()=>hint('请重试或切换线路'));reveal();
 }
 function reflect(t=video.currentTime||0){
@@ -509,7 +510,24 @@ function waiting(){
   clearTimeout(bufferTimer);
   bufferTimer=setTimeout(()=>{if(!video.paused&&screenBox.open&&!video.ended)$('buffering').hidden=false},500)
 }
-function ready(){clearTimeout(bufferTimer);$('buffering').hidden=true}
+const loader=$('buffering');
+function recovery(source,next,terminal,action){
+  if(locked||sliding||gesture||!screenBox.open)return;
+  const label=source+(terminal?' · 播放中断':' · 缓冲中');
+  const button=next?'换到'+next:'原进度重试';
+  if(loader.dataset.action===label+button)return;
+  clearTimeout(bufferTimer);
+  loader.dataset.action=label+button;
+  loader.classList.toggle('terminal',terminal);
+  loader.replaceChildren(label,btn(button,()=>{if(!locked)action()}));
+  loader.hidden=false;
+}
+function ready(){
+  clearTimeout(bufferTimer);loader.hidden=true;
+  if(loader.dataset.action){
+    delete loader.dataset.action;loader.classList.remove('terminal');loader.textContent='加载中';
+  }
+}
 video.addEventListener('waiting',waiting);video.addEventListener('playing',ready);
 video.addEventListener('pause',ready);video.addEventListener('error',ready);
 for(const event of ['pause','ended','error'])video.addEventListener(event,()=>{if(gesture?.boost)restore()});
@@ -533,7 +551,8 @@ document.addEventListener('keydown',e=>{
   if(act){e.preventDefault();act();reveal()}
 });
 window.playerUI={
-  updateStreamInfo,
+  updateStreamInfo,recovery,
+  clearRecovery(){if(loader.dataset.action)ready()},
   get switchingBoost(){return performance.now()-boostChangedAt<500},
   get rate(){return speed},
   set rate(value){if(speeds.includes(value)){speed=value;save('speed',speed);applyRate()}},

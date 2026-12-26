@@ -85,6 +85,7 @@ function refreshPlay(){
   $('togglePlay').setAttribute('aria-label',paused?'播放':'暂停');
 }
 function toggle(){
+  if(playbackStats?.probe)return;
   if(!video.paused){video.pause();return}
   sleeping=false;
   if(!video.currentSrc&&!video.getAttribute('src')){
@@ -126,7 +127,8 @@ function updateStreamInfo(){
   const info=$('streamInfo'),id=selected?.routes[route]?.index;
   if(!info||id===undefined||!playbackStats)return;
   const ahead=Math.floor(Math.max(0,bufferedEnd(video.currentTime)-video.currentTime));
-  const text=feeds[id][0]+' · 已缓冲 '+ahead+' 秒 · 本次卡顿 '+playbackStats.stalls+' 次';
+  const tested=playbackStats.tested?' · 测得 '+playbackStats.tested+' 条线路':'';
+  const text=feeds[id][0]+' · 已缓冲 '+ahead+' 秒 · 本次卡顿 '+playbackStats.stalls+' 次'+tested;
   if(info.textContent!==text)info.textContent=text;
 }
 function preview(t){
@@ -551,6 +553,8 @@ document.addEventListener('keydown',e=>{
   if(act){e.preventDefault();act();reveal()}
 });
 window.playerUI={
+  testing(){hint('正在自动测速…',0);$('togglePlay').disabled=true},
+  endTesting(){$('feedback').hidden=true;$('togglePlay').disabled=false},
   updateStreamInfo,recovery,
   clearRecovery(){if(loader.dataset.action)ready()},
   get switchingBoost(){return performance.now()-boostChangedAt<500},
@@ -567,6 +571,7 @@ window.playerUI={
     return cuts.intro;
   },
   resetMedia(){
+    this.endTesting();
     advanced=false;
     restore();clearTimeout(tapTimer);lastTap=null;sliding=false;ready();
     $('feedback').hidden=true;range.style.setProperty('--buf','0%');reflect(0);applyRate();reveal();
@@ -578,6 +583,7 @@ window.playerUI={
     return sleeping
   },
   close(){
+    this.endTesting();
     if(wide())full();
     closePanel();cancelTimer();sleeping=false;restore();clearTimeout(tapTimer);lastTap=null;
     ready();$('feedback').hidden=true;clearTimeout(hideTimer);

@@ -45,7 +45,7 @@ let favorites=read('favorites',[]),recent=read('history',[]);
 const oldSwitches=read('feeds',[]);
 const enabled=feeds.map((_,i)=>oldSwitches[i]??(!oldSwitches.length||oldSwitches.some(Boolean)));
 const playbackSpeeds=[0.5,0.75,1,1.25,1.5,1.75,2,2.5,3];
-function summary(item){return {title:item.title,year:item.year||'',pic:item.pic||'',type:item.type||'',badge:item.badge||''}}
+function summary(item){return {title:item.title,year:item.year||'',pic:item.pic||'',type:item.type||'',badge:item.badge||'',lang:item.lang}}
 function liked(item){return favorites.some(x=>same(x,item))}
 function episodeCount(item){
   const count=Number(item.badge?.match(/(?:更新至|第|全|更至)\s*0*(\d+)\s*[集话期]/)?.[1]);
@@ -470,6 +470,7 @@ function track(){
   recent=recent.slice(0,60);save('history',recent);
 }
 function stop(){
+  playbackStats?.probe?.abort();
   track();tracking=false;playID++;clearTimeout(failureTimer);clearTimeout(buffering);clearInterval(progressTimer);
   playbackStats=null;
   tryNext=null;
@@ -483,7 +484,7 @@ function drawLines(){
     if(i===route)return;
     const ep=selected.routes[route].eps[episode],match=matchingEpisode(l.eps,ep,episode);
     if(match===-1){$('status').textContent='这条线路没有匹配的剧集，请换一条线路。';return}
-    play(i,match,tracking?video.currentTime:(playbackStats?.resumeAt||0));
+    play(i,match,tracking?video.currentTime:(playbackStats?.resumeAt||0),newSession());
   },'chip'+(i===route?' active':''))));
   window.playerUI?.update();
 }
@@ -548,7 +549,7 @@ function forgetResume(item){
 function rememberLine(line){
   if(!rememberProgress||line.cached||!enabled[line.index]||line.unavailable)return;
   const record={title:selected.title,year:selected.year,type:selected.type,index:line.index,
-    host:feeds[line.index][1],eps:line.eps,until:Date.now()+resumeTTL};
+    host:feeds[line.index][1],eps:line.eps,lang:line.lang||selected.lang,until:Date.now()+resumeTTL};
   if(JSON.stringify(record).length>65536)return;
   writeResume([record,...resumeLines().filter(r=>!same(r,selected))].slice(0,resumeCount));
 }
@@ -560,7 +561,7 @@ function cachedResume(last){
   const row=resumeLines().find(r=>r.index===last.src&&same(r,last));
   if(!Array.isArray(row?.eps)||!row.eps.length||!row.eps.every(ep=>typeof ep?.name==='string'&&
     typeof ep.url==='string'&&httpsURL(ep.url)===ep.url&&/\.(m3u8|mp4|m4v)(?:[?#]|$)/i.test(ep.url)))return;
-  return {index:row.index,eps:row.eps,cached:true};
+  return {index:row.index,eps:row.eps,lang:row.lang,cached:true};
 }
 writeResume(rememberProgress?resumeLines():[]);
 // Other routes remain in memory for this tab only.
@@ -631,17 +632,66 @@ function rollingBuffer(engine,network){
   return tune;
 }
 let playbackStats;
-async function play(line,n,seek=0,session={tried:new Set(),urls:new Set(),stalls:0,lastSwitch:-Infinity},begin=performance.now()){
+function newSession(){
+  return {tried:new Set(),urls:new Set(),stalls:0,lastSwitch:-Infinity,samples:new Map()};
+}
+function lineCost(line,url,session){
+  const history=routeScore(line),sample=session.samples.get(url);
+  const measured=typeof lineTest==='undefined'?0:lineTest.cost(sample,window.playerUI?.rate||1);
+  // A good first response alone must not erase repeated stalls or ad flags.
+  return measured+Math.min(history,sample?.count?2500:10000)*.045+(recentlyStuck(line.index)?2200:0)+
+    (history>=40000?18000:0);
+}
+function optionsFor(ep,n,session){
+  const options=new Map();
+  for(const [line,l] of selected.routes.entries()){
+    if(!enabled[l.index]||l.unavailable||session.tried.has(l.index))continue;
+    if(selected.lang&&l.lang&&l.lang!==selected.lang)continue;
+    const match=matchingEpisode(l.eps,ep,n);
+    if(match<0)continue;
+    const url=l.eps[match].url;
+    if(session.urls.has(url))continue;
+    const cost=lineCost(l,url,session);
+    // Several catalogues can point to the exact same file. Such an alias
+    // must not bypass either a bad playback record or the retry limit.
+    const current=options.get(url);
+    if(current){
+      const penalized=recentlyStuck(l.index)||routeScore(l)>=40000;
+      if(penalized)current.cost=Math.max(current.cost,cost);
+    }
+    else options.set(url,{line,match,url,cost});
+  }
+  return [...options.values()].sort((a,b)=>a.cost-b.cost);
+}
+async function play(line,n,seek=0,session,begin=performance.now()){
   stop();const seq=playID;
+  const automatic=!session;
+  session??=newSession();
   playbackStats=session;
   session.resumeAt=seek;
   const {tried,urls}=session;
   window.playerUI?.resetMedia();
   startingAt=begin;
   route=line;episode=Math.min(n,selected.routes[route].eps.length-1);
+  const network=navigator.connection,slow=/2g|3g/.test(network?.effectiveType);
+  if(automatic&&typeof lineTest!=='undefined'){
+    const target=selected.routes[route].eps[episode],index=episode;
+    const controller=session.probe=new AbortController();
+    drawLines();drawEpisodes();$('download').hidden=true;
+    $('status').textContent='正在测试同集线路 · '+target.name;
+    window.playerUI?.testing?.();
+    const choices=()=>optionsFor(target,index,session);
+    const results=await lineTest.run(()=>choices().map(o=>o.url),()=>selected.finding,
+      seek,controller,!!network?.saveData||/2g/.test(network?.effectiveType));
+    if(seq!==playID||!screenBox.open)return;
+    session.probe=null;session.samples=results;
+    session.tested=[...results.values()].filter(r=>r.count&&!r.bad).length;
+    const best=choices()[0];
+    if(best){route=best.line;episode=best.match}
+    window.playerUI?.endTesting?.();
+  }
   const ep=selected.routes[route].eps[episode];
   const id=selected.routes[route].index;
-  const network=navigator.connection,slow=/2g|3g/.test(network?.effectiveType);
   let tuneBuffer;
   tried.add(selected.routes[route].index);
   urls.add(ep.url);
@@ -684,17 +734,16 @@ async function play(line,n,seek=0,session={tried:new Set(),urls:new Set(),stalls
       navigator.onLine!==false&&!window.playerUI?.hold();
   }
   function candidateLine(early){
-    return selected.routes.filter(l=>{
-      if(!enabled[l.index]||tried.has(l.index)||l.unavailable)return false;
+    for(const option of optionsFor(ep,episode,session)){
+      const l=selected.routes[option.line],sample=session.samples.get(option.url);
+      if(sample?.bad)continue;
       if(early){
         const stats=quality[feeds[l.index][1]],now=Date.now();
         if(stats&&(stats.unstableAt>now-1800000||stats.flaggedAt>now-7*day||
-          stats.adAt>now-7*day||stats.failedAt>now-120000))return false;
+          stats.adAt>now-7*day||stats.failedAt>now-120000))continue;
       }
-      const match=matchingEpisode(l.eps,ep,episode);
-      return match>=0&&!urls.has(l.eps[match].url);
-    })
-      .sort((a,b)=>Number(recentlyStuck(a.index))-Number(recentlyStuck(b.index))||routeScore(a)-routeScore(b))[0];
+      return l;
+    }
   }
   function retry(early=false,chosen=null){
     if(!canRecover())return false;
@@ -780,6 +829,20 @@ async function play(line,n,seek=0,session={tried:new Set(),urls:new Set(),stalls
         }
       }
       offerRecovery();
+    }
+    // With a measured backup we can leave a silent source sooner, without
+    // interrupting a seek or bouncing between lines on a short hiccup.
+    if(elapsed>=(slow?4000:2400)&&!video.seeking&&now-session.lastSwitch>15000){
+      const backup=candidateLine(true);
+      if(backup){
+        const match=matchingEpisode(backup.eps,ep,episode);
+        const sample=session.samples.get(backup.eps[match].url);
+        if(sample?.count&&!sample.incomplete&&sample.load<1&&!recentlyStuck(backup.index)){
+          if(!stallStart)session.stalls++;
+          recordLine(id,'stall');
+          if(retry(true,backup))return;
+        }
+      }
     }
     if(elapsed<(slow?7500:5000))return;
     if(stallStart&&performance.now()-stallStart<(slow?8000:5500))return;
@@ -997,11 +1060,17 @@ function openFilm(item){
   window.playerUI?.open();
   const last=recent.find(x=>same(x,item));
   const match=l=>last?.ep?matchingEpisode(l.eps,{name:last.ep},last.num):(last?.num||0);
-  const playable=l=>{const n=match(l);return n>=0&&n<l.eps.length};
+  const playable=l=>{
+    if(selected.lang&&l.lang&&l.lang!==selected.lang)return false;
+    const n=match(l);return n>=0&&n<l.eps.length;
+  };
   const priority=preferredLines(available());
   const language=firstSeriesLanguage(item);
+  selected.lang=language||item.lang||last?.lang;
+  selected.routes=selected.routes.filter(l=>!selected.lang||!l.lang||l.lang===selected.lang);
   const queryTitle=language?'刑事侦缉档案':item.title.replace(/\s+/g,'');
   const matchesLine=x=>{
+    if(selected.lang&&x.lang&&x.lang!==selected.lang)return false;
     if(!language)return isMatch(x,item);
     if(x.year!==item.year||mediaGroup(x.type)!=='series'||(x.lang&&x.lang!==language))return false;
     if(isMatch(x,item))return true;
@@ -1017,9 +1086,8 @@ function openFilm(item){
     const pos=priority.indexOf(last.src);
     if(pos>0&&!recentlyStuck(last.src)&&routeScore({index:last.src})<12000)priority.unshift(...priority.splice(pos,1));
   }
-  // First episode of the 1995 Cantonese edition: the numbered catalogue
-  // entry returned 403 and the other named edition 404. Keep both as
-  // fallbacks; local failures, flags and disabled sources take precedence.
+  // A prior catalogue check only influences lookup order. The current
+  // episode's measurements decide which of the returned routes to play.
   const preferModu=language==='粤语'&&(!last||last.num===0)&&priority.includes(5)&&
     !recentlyStuck(5)&&routeScore({index:5})<12000;
   if(preferModu)priority.unshift(...priority.splice(priority.indexOf(5),1));
@@ -1029,43 +1097,27 @@ function openFilm(item){
   if(language)needed.sort((a,b)=>Number([0,4,5].includes(b))-Number([0,4,5].includes(a)));
   if(last&&needed.includes(last.src)&&routeScore({index:last.src})<40000)
     needed.unshift(...needed.splice(needed.indexOf(last.src),1));
-  let launched=false,startTimer,awaitingModu=preferModu&&needed.includes(5);
+  selected.finding=needed.length>0;
+  let launched=false;
   const begin=()=>{
     if(launched||signal.aborted||!selected.routes.some(playable))return;
-    launched=true;clearTimeout(startTimer);
+    launched=true;
     selected.routes.sort((a,b)=>priority.indexOf(a.index)-priority.indexOf(b.index));
     keepRoutes(selected);
     const best=selected.routes.find(playable);
     play(selected.routes.indexOf(best),match(best),last?.time||0,undefined,openAt);
   };
-  const consider=()=>{
-    if(launched)return;
-    const ready=selected.routes.filter(playable);
-    if(!ready.length)return;
-    const first=ready.some(l=>l.index===priority[0]);
-    if(first||!needed.length)return begin();
-    const viable=ready.some(l=>routeScore(l)<12000);
-    // The metadata request already has a 5 s deadline. A second, shorter
-    // timeout would start the cached broken URL just before a match arrives.
-    if(awaitingModu)return;
-    const wait=ready.every(l=>recentlyStuck(l.index))?1200:viable||last?120:950;
-    const remaining=wait-(performance.now()-openAt);
-    clearTimeout(startTimer);
-    if(remaining<=0)begin();else startTimer=setTimeout(begin,remaining);
-  };
-  signal.addEventListener('abort',()=>clearTimeout(startTimer),{once:true});
-  consider();
+  begin();
   runBatch(needed,signal,async id=>{
     let items;
-    try{({list:items}=await apiList(id,queryTitle,0,1,signal))}catch{items=[]}
+    try{({list:items}=await apiList(id,queryTitle,0,1,signal))}catch{return}
     if(signal.aborted)return;
-    if(id===5)awaitingModu=false;
     const evidence=items.find(x=>matchesLine(x)&&playable(x.routes[0]));
-    if(!evidence){if(id===5&&preferModu)consider();return}
+    if(!evidence)return;
     const idx=selected.routes.findIndex(l=>l.index===id);
     const fresh=evidence.routes[0];
     if(idx<0)selected.routes.push(fresh);
-    else if(launched&&idx===route){
+    else if(launched&&idx===route&&!playbackStats?.probe){
       const current=selected.routes[idx].eps[episode];
       const n=matchingEpisode(fresh.eps,current,episode);
       if(n>=0&&fresh.eps[n].url===current.url){
@@ -1079,9 +1131,10 @@ function openFilm(item){
     else selected.routes[idx]=fresh;
     keepRoutes(selected);
     if(!selected.pic)selected.pic=evidence.pic;
-    if(!launched)consider();else if(!tryNext?.())drawLines();
+    if(!launched)begin();else if(!tryNext?.())drawLines();
   }).then(()=>{
     if(signal.aborted)return;
+    selected.finding=false;
     if(launched)return;
     if(selected.routes.some(playable)){begin();return}
     $('status').textContent=last?'暂未找到上次观看的剧集，请搜索其他版本。':'未找到匹配的播放线路。';

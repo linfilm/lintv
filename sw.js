@@ -1,5 +1,5 @@
 // Cache only public, same-origin application files. No searches, images from providers or streams.
-const version='lintv-shell-v27';
+const version='lintv-shell-v28';
 const decoder=new URL('vendor/hls.light.min.js',self.registration.scope).href;
 // Carry only an identical decoder across shell updates. A miss loads normally on demand.
 async function keepDecoder(cache){
@@ -12,7 +12,7 @@ async function keepDecoder(cache){
   }catch{}
 }
 const paths=['./','index.html','style.css','player.css','site.js','player.js','feed.js','catalog.js','search.js','app.webmanifest','icons/linema.svg?linema2','icons/sun.svg?linema2','icons/180.png?linema2','icons/192.png?linema2','icons/512.png?linema2','icons/maskable.png','icons/scene0.webp','icons/scene1.webp','icons/scene2.webp','vendor/hls.light.min.js'];
-paths.push('profile.css','profile.js');
+paths.push('profile.css','profile.js','line-test.js');
 paths.push('icons/joy-of-life-2.webp','icons/nirvana-in-fire.webp','icons/blossoms-shanghai.webp');
 paths.push('install.html','install.js','install.css','icons/install-qr.png');
 const allowed=new Set(paths.map(p=>new URL(p,self.registration.scope).href));

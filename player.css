@@ -10,6 +10,8 @@
 #stage{position:relative;aspect-ratio:16/9;width:100%;max-height:51dvh;min-height:172px;background:#000}
 #stage #film{display:block;width:100%;height:100%;max-height:none;object-fit:contain;position:absolute;inset:0;filter:brightness(var(--brightness,1))}
 #viewer.enhanced #film{pointer-events:none}
+/* The gesture surface covers the entire video, including in landscape. */
+#viewer,#touchPad{-webkit-tap-highlight-color:transparent}
 #touchPad,.hud,#feedback,#buffering,#viewer button,#quick{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #touchPad{position:absolute;inset:0;touch-action:none;cursor:pointer}
 .hud{position:absolute;inset-inline:0;display:flex;align-items:center;transition:opacity .18s;pointer-events:none;text-shadow:0 1px 5px #0009}
